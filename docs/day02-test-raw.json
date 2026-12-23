@@ -1,0 +1,959 @@
+{
+  "baseUrl": "http://127.0.0.1:8080",
+  "results": [
+    {
+      "case": "完整流程-1 学生提交报修",
+      "actor": "student-101",
+      "method": "POST",
+      "path": "/api/orders",
+      "requestKey": "student-101",
+      "requestBody": {
+        "category": "PLUMBING",
+        "room": "3栋 402",
+        "description": "水龙头漏水"
+      },
+      "expectedStatus": 201,
+      "actualStatus": 201,
+      "response": {
+        "id": 1,
+        "studentId": 101,
+        "category": "PLUMBING",
+        "room": "3栋 402",
+        "description": "水龙头漏水",
+        "status": "OPEN",
+        "workerId": null,
+        "createdAt": "2026-12-21T10:31:25.041139",
+        "updatedAt": "2026-12-21T10:31:25.041139"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "实验一回归 学生查看本人报修",
+      "actor": "student-101",
+      "method": "GET",
+      "path": "/api/orders/mine",
+      "requestKey": "student-101",
+      "requestBody": null,
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "response": [
+        {
+          "id": 1,
+          "studentId": 101,
+          "category": "PLUMBING",
+          "room": "3栋 402",
+          "description": "水龙头漏水",
+          "status": "OPEN",
+          "workerId": null,
+          "createdAt": "2026-12-21T10:31:25.041139",
+          "updatedAt": "2026-12-21T10:31:25.041139"
+        }
+      ],
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "完整流程-2 维修员查看待接单",
+      "actor": "worker-201",
+      "method": "GET",
+      "path": "/api/orders/available",
+      "requestKey": "worker-201",
+      "requestBody": null,
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "response": [
+        {
+          "id": 1,
+          "studentId": 101,
+          "category": "PLUMBING",
+          "room": "3栋 402",
+          "description": "水龙头漏水",
+          "status": "OPEN",
+          "workerId": null,
+          "createdAt": "2026-12-21T10:31:25.041139",
+          "updatedAt": "2026-12-21T10:31:25.041139"
+        }
+      ],
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "完整流程-3 维修员抢单",
+      "actor": "worker-201",
+      "method": "POST",
+      "path": "/api/orders/1/claim",
+      "requestKey": "worker-201",
+      "requestBody": null,
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "response": {
+        "id": 1,
+        "studentId": 101,
+        "category": "PLUMBING",
+        "room": "3栋 402",
+        "description": "水龙头漏水",
+        "status": "ASSIGNED",
+        "workerId": 201,
+        "createdAt": "2026-12-21T10:31:25.041139",
+        "updatedAt": "2026-12-21T10:31:25"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "完整流程-3a 维修员查看本人任务",
+      "actor": "worker-201",
+      "method": "GET",
+      "path": "/api/orders/tasks",
+      "requestKey": "worker-201",
+      "requestBody": null,
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "response": [
+        {
+          "id": 1,
+          "studentId": 101,
+          "category": "PLUMBING",
+          "room": "3栋 402",
+          "description": "水龙头漏水",
+          "status": "ASSIGNED",
+          "workerId": 201,
+          "createdAt": "2026-12-21T10:31:25.041139",
+          "updatedAt": "2026-12-21T10:31:25"
+        }
+      ],
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "完整流程-4 负责人开工",
+      "actor": "worker-201",
+      "method": "POST",
+      "path": "/api/orders/1/start",
+      "requestKey": "worker-201",
+      "requestBody": {
+        "note": "到场检查，定位漏点"
+      },
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "response": {
+        "id": 1,
+        "studentId": 101,
+        "category": "PLUMBING",
+        "room": "3栋 402",
+        "description": "水龙头漏水",
+        "status": "IN_PROGRESS",
+        "workerId": 201,
+        "createdAt": "2026-12-21T10:31:25.041139",
+        "updatedAt": "2026-12-21T10:31:25"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "完整流程-5 负责人完工",
+      "actor": "worker-201",
+      "method": "POST",
+      "path": "/api/orders/1/finish",
+      "requestKey": "worker-201",
+      "requestBody": {
+        "note": "更换接头，试水正常"
+      },
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "response": {
+        "id": 1,
+        "studentId": 101,
+        "category": "PLUMBING",
+        "room": "3栋 402",
+        "description": "水龙头漏水",
+        "status": "DONE",
+        "workerId": 201,
+        "createdAt": "2026-12-21T10:31:25.041139",
+        "updatedAt": "2026-12-21T10:31:25"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "完整流程-6 学生查看工单历史",
+      "actor": "student-101",
+      "method": "GET",
+      "path": "/api/orders/1/history",
+      "requestKey": "student-101",
+      "requestBody": null,
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "response": [
+        {
+          "id": 1,
+          "actorId": 101,
+          "action": "CREATE",
+          "status": "OPEN",
+          "note": "提交报修",
+          "createdAt": "2026-12-21T10:31:25.060655"
+        },
+        {
+          "id": 2,
+          "actorId": 201,
+          "action": "CLAIM",
+          "status": "ASSIGNED",
+          "note": "维修员 201",
+          "createdAt": "2026-12-21T10:31:25.192815"
+        },
+        {
+          "id": 3,
+          "actorId": 201,
+          "action": "START",
+          "status": "IN_PROGRESS",
+          "note": "到场检查，定位漏点",
+          "createdAt": "2026-12-21T10:31:25.251669"
+        },
+        {
+          "id": 4,
+          "actorId": 201,
+          "action": "FINISH",
+          "status": "DONE",
+          "note": "更换接头，试水正常",
+          "createdAt": "2026-12-21T10:31:25.279624"
+        }
+      ],
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "补充 当前负责人查看历史",
+      "actor": "worker-201",
+      "method": "GET",
+      "path": "/api/orders/1/history",
+      "requestKey": "worker-201",
+      "requestBody": null,
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "response": [
+        {
+          "id": 1,
+          "actorId": 101,
+          "action": "CREATE",
+          "status": "OPEN",
+          "note": "提交报修",
+          "createdAt": "2026-12-21T10:31:25.060655"
+        },
+        {
+          "id": 2,
+          "actorId": 201,
+          "action": "CLAIM",
+          "status": "ASSIGNED",
+          "note": "维修员 201",
+          "createdAt": "2026-12-21T10:31:25.192815"
+        },
+        {
+          "id": 3,
+          "actorId": 201,
+          "action": "START",
+          "status": "IN_PROGRESS",
+          "note": "到场检查，定位漏点",
+          "createdAt": "2026-12-21T10:31:25.251669"
+        },
+        {
+          "id": 4,
+          "actorId": 201,
+          "action": "FINISH",
+          "status": "DONE",
+          "note": "更换接头，试水正常",
+          "createdAt": "2026-12-21T10:31:25.279624"
+        }
+      ],
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "补充 非负责人维修员查看历史",
+      "actor": "worker-202",
+      "method": "GET",
+      "path": "/api/orders/1/history",
+      "requestKey": "worker-202",
+      "requestBody": null,
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "response": {
+        "status": 403,
+        "message": "无权查看该工单的记录"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "反例1 201抢单后未开工直接完工",
+      "actor": "worker-201",
+      "method": "POST",
+      "path": "/api/orders/2/finish",
+      "requestKey": "worker-201",
+      "requestBody": {
+        "note": "抢完直接完工"
+      },
+      "expectedStatus": 409,
+      "actualStatus": 409,
+      "response": {
+        "status": 409,
+        "message": "工单状态已变化"
+      },
+      "ok": true,
+      "notes": "",
+      "extra": {
+        "orderAfter": {
+          "id": 2,
+          "status": "ASSIGNED",
+          "workerId": 201
+        },
+        "historyAfter": [
+          {
+            "action": "CREATE",
+            "actorId": 101,
+            "status": "OPEN",
+            "note": "提交报修"
+          },
+          {
+            "action": "CLAIM",
+            "actorId": 201,
+            "status": "ASSIGNED",
+            "note": "维修员 201"
+          }
+        ],
+        "tasks201Unchanged": true
+      }
+    },
+    {
+      "case": "反例2 非负责人202给201的工单开工",
+      "actor": "worker-202",
+      "method": "POST",
+      "path": "/api/orders/2/start",
+      "requestKey": "worker-202",
+      "requestBody": {
+        "note": "越权开工"
+      },
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "response": {
+        "status": 403,
+        "message": "只能更新本人负责的工单"
+      },
+      "ok": true,
+      "notes": "",
+      "extra": {
+        "historyCountAfter": 2,
+        "statusAfter": "ASSIGNED",
+        "worker202TaskIds": []
+      }
+    },
+    {
+      "case": "反例3 学生102查询学生101的工单历史",
+      "actor": "student-102",
+      "method": "GET",
+      "path": "/api/orders/1/history",
+      "requestKey": "student-102",
+      "requestBody": null,
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "response": {
+        "status": 403,
+        "message": "无权查看该工单的记录"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "反例4 201对已完成工单再次完工",
+      "actor": "worker-201",
+      "method": "POST",
+      "path": "/api/orders/1/finish",
+      "requestKey": "worker-201",
+      "requestBody": {
+        "note": "重复完工"
+      },
+      "expectedStatus": 409,
+      "actualStatus": 409,
+      "response": {
+        "status": 409,
+        "message": "工单状态已变化"
+      },
+      "ok": true,
+      "notes": "",
+      "extra": {
+        "historyCountAfter": 4,
+        "actions": [
+          "CREATE",
+          "CLAIM",
+          "START",
+          "FINISH"
+        ]
+      }
+    },
+    {
+      "case": "反例5 开工接口空白 note 校验",
+      "actor": "worker-201",
+      "method": "POST",
+      "path": "/api/orders/2/start",
+      "requestKey": "worker-201",
+      "requestBody": {
+        "note": ""
+      },
+      "expectedStatus": 400,
+      "actualStatus": 400,
+      "response": {
+        "message": "输入校验失败",
+        "fields": {
+          "note": "处理说明不能为空"
+        },
+        "status": 400
+      },
+      "ok": true,
+      "notes": "",
+      "extra": {
+        "fields": {
+          "note": "处理说明不能为空"
+        },
+        "historyCountAfter": 2,
+        "statusAfter": "ASSIGNED"
+      }
+    },
+    {
+      "case": "补充 开工接口全空格 note 校验",
+      "actor": "worker-201",
+      "method": "POST",
+      "path": "/api/orders/2/start",
+      "requestKey": "worker-201",
+      "requestBody": {
+        "note": "   "
+      },
+      "expectedStatus": 400,
+      "actualStatus": 400,
+      "response": {
+        "message": "输入校验失败",
+        "fields": {
+          "note": "处理说明不能为空"
+        },
+        "status": 400
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "反例6 维修员抢不存在的工单",
+      "actor": "worker-201",
+      "method": "POST",
+      "path": "/api/orders/999999/claim",
+      "requestKey": "worker-201",
+      "requestBody": null,
+      "expectedStatus": 404,
+      "actualStatus": 404,
+      "response": {
+        "status": 404,
+        "message": "工单不存在"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "反例7 学生尝试抢单",
+      "actor": "student-101",
+      "method": "POST",
+      "path": "/api/orders/2/claim",
+      "requestKey": "student-101",
+      "requestBody": null,
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "response": {
+        "status": 403,
+        "message": "当前角色无此操作权限"
+      },
+      "ok": true,
+      "notes": "",
+      "extra": {
+        "historyCountAfter": 2
+      }
+    },
+    {
+      "case": "补充 学生访问待接池",
+      "actor": "student-101",
+      "method": "GET",
+      "path": "/api/orders/available",
+      "requestKey": "student-101",
+      "requestBody": null,
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "response": {
+        "status": 403,
+        "message": "当前角色无此操作权限"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "补充 维修员访问学生报修列表",
+      "actor": "worker-201",
+      "method": "GET",
+      "path": "/api/orders/mine",
+      "requestKey": "worker-201",
+      "requestBody": null,
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "response": {
+        "status": 403,
+        "message": "当前角色无此操作权限"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "补充 未携带凭据访问接口",
+      "actor": "（无凭据）",
+      "method": "GET",
+      "path": "/api/orders/available",
+      "requestKey": null,
+      "requestBody": null,
+      "expectedStatus": 401,
+      "actualStatus": 401,
+      "response": {
+        "status": 401,
+        "message": "请输入有效的课堂凭据"
+      },
+      "ok": true,
+      "notes": ""
+    },
+    {
+      "case": "并发轮次1 201与202同时抢单",
+      "actor": "worker-201 & worker-202",
+      "method": "POST",
+      "path": "/api/orders/3/claim",
+      "requestKey": "worker-201 / worker-202",
+      "requestBody": null,
+      "expectedStatus": "200 + 409",
+      "actualStatus": [
+        200,
+        409
+      ],
+      "response": [
+        {
+          "key": "worker-202",
+          "status": 200,
+          "response": {
+            "id": 3,
+            "status": "ASSIGNED",
+            "workerId": 202
+          }
+        },
+        {
+          "key": "worker-201",
+          "status": 409,
+          "response": {
+            "status": 409,
+            "message": "工单状态已变化"
+          }
+        }
+      ],
+      "ok": true,
+      "notes": "胜者 worker-202，历史仅一条 CLAIM",
+      "extra": {
+        "round": 1,
+        "orderId": 3,
+        "creator": "student-101",
+        "results": [
+          {
+            "key": "worker-202",
+            "status": 200,
+            "response": {
+              "id": 3,
+              "status": "ASSIGNED",
+              "workerId": 202
+            }
+          },
+          {
+            "key": "worker-201",
+            "status": 409,
+            "response": {
+              "status": 409,
+              "message": "工单状态已变化"
+            }
+          }
+        ],
+        "winnerKey": "worker-202",
+        "winnerWorkerId": 202,
+        "loserKey": "worker-201",
+        "loserStatus": 409,
+        "loserMessage": "工单状态已变化",
+        "history": [
+          {
+            "id": 7,
+            "action": "CREATE",
+            "actorId": 101,
+            "status": "OPEN",
+            "note": "提交报修"
+          },
+          {
+            "id": 8,
+            "action": "CLAIM",
+            "actorId": 202,
+            "status": "ASSIGNED",
+            "note": "维修员 202"
+          }
+        ],
+        "winnerTaskHasOrder": true,
+        "loserTaskHasOrder": false,
+        "availableHasOrder": false
+      }
+    },
+    {
+      "case": "并发轮次2 201与202同时抢单",
+      "actor": "worker-201 & worker-202",
+      "method": "POST",
+      "path": "/api/orders/4/claim",
+      "requestKey": "worker-201 / worker-202",
+      "requestBody": null,
+      "expectedStatus": "200 + 409",
+      "actualStatus": [
+        200,
+        409
+      ],
+      "response": [
+        {
+          "key": "worker-202",
+          "status": 200,
+          "response": {
+            "id": 4,
+            "status": "ASSIGNED",
+            "workerId": 202
+          }
+        },
+        {
+          "key": "worker-201",
+          "status": 409,
+          "response": {
+            "status": 409,
+            "message": "工单状态已变化"
+          }
+        }
+      ],
+      "ok": true,
+      "notes": "胜者 worker-202，历史仅一条 CLAIM",
+      "extra": {
+        "round": 2,
+        "orderId": 4,
+        "creator": "student-102",
+        "results": [
+          {
+            "key": "worker-202",
+            "status": 200,
+            "response": {
+              "id": 4,
+              "status": "ASSIGNED",
+              "workerId": 202
+            }
+          },
+          {
+            "key": "worker-201",
+            "status": 409,
+            "response": {
+              "status": 409,
+              "message": "工单状态已变化"
+            }
+          }
+        ],
+        "winnerKey": "worker-202",
+        "winnerWorkerId": 202,
+        "loserKey": "worker-201",
+        "loserStatus": 409,
+        "loserMessage": "工单状态已变化",
+        "history": [
+          {
+            "id": 9,
+            "action": "CREATE",
+            "actorId": 102,
+            "status": "OPEN",
+            "note": "提交报修"
+          },
+          {
+            "id": 10,
+            "action": "CLAIM",
+            "actorId": 202,
+            "status": "ASSIGNED",
+            "note": "维修员 202"
+          }
+        ],
+        "winnerTaskHasOrder": true,
+        "loserTaskHasOrder": false,
+        "availableHasOrder": false
+      }
+    },
+    {
+      "case": "并发轮次3 201与202同时抢单",
+      "actor": "worker-201 & worker-202",
+      "method": "POST",
+      "path": "/api/orders/5/claim",
+      "requestKey": "worker-201 / worker-202",
+      "requestBody": null,
+      "expectedStatus": "200 + 409",
+      "actualStatus": [
+        200,
+        409
+      ],
+      "response": [
+        {
+          "key": "worker-201",
+          "status": 200,
+          "response": {
+            "id": 5,
+            "status": "ASSIGNED",
+            "workerId": 201
+          }
+        },
+        {
+          "key": "worker-202",
+          "status": 409,
+          "response": {
+            "status": 409,
+            "message": "工单状态已变化"
+          }
+        }
+      ],
+      "ok": true,
+      "notes": "胜者 worker-201，历史仅一条 CLAIM",
+      "extra": {
+        "round": 3,
+        "orderId": 5,
+        "creator": "student-101",
+        "results": [
+          {
+            "key": "worker-201",
+            "status": 200,
+            "response": {
+              "id": 5,
+              "status": "ASSIGNED",
+              "workerId": 201
+            }
+          },
+          {
+            "key": "worker-202",
+            "status": 409,
+            "response": {
+              "status": 409,
+              "message": "工单状态已变化"
+            }
+          }
+        ],
+        "winnerKey": "worker-201",
+        "winnerWorkerId": 201,
+        "loserKey": "worker-202",
+        "loserStatus": 409,
+        "loserMessage": "工单状态已变化",
+        "history": [
+          {
+            "id": 11,
+            "action": "CREATE",
+            "actorId": 101,
+            "status": "OPEN",
+            "note": "提交报修"
+          },
+          {
+            "id": 12,
+            "action": "CLAIM",
+            "actorId": 201,
+            "status": "ASSIGNED",
+            "note": "维修员 201"
+          }
+        ],
+        "winnerTaskHasOrder": true,
+        "loserTaskHasOrder": false,
+        "availableHasOrder": false
+      }
+    }
+  ],
+  "concurrencyRounds": [
+    {
+      "round": 1,
+      "orderId": 3,
+      "creator": "student-101",
+      "results": [
+        {
+          "key": "worker-202",
+          "status": 200,
+          "response": {
+            "id": 3,
+            "status": "ASSIGNED",
+            "workerId": 202
+          }
+        },
+        {
+          "key": "worker-201",
+          "status": 409,
+          "response": {
+            "status": 409,
+            "message": "工单状态已变化"
+          }
+        }
+      ],
+      "winnerKey": "worker-202",
+      "winnerWorkerId": 202,
+      "loserKey": "worker-201",
+      "loserStatus": 409,
+      "loserMessage": "工单状态已变化",
+      "history": [
+        {
+          "id": 7,
+          "action": "CREATE",
+          "actorId": 101,
+          "status": "OPEN",
+          "note": "提交报修"
+        },
+        {
+          "id": 8,
+          "action": "CLAIM",
+          "actorId": 202,
+          "status": "ASSIGNED",
+          "note": "维修员 202"
+        }
+      ],
+      "winnerTaskHasOrder": true,
+      "loserTaskHasOrder": false,
+      "availableHasOrder": false
+    },
+    {
+      "round": 2,
+      "orderId": 4,
+      "creator": "student-102",
+      "results": [
+        {
+          "key": "worker-202",
+          "status": 200,
+          "response": {
+            "id": 4,
+            "status": "ASSIGNED",
+            "workerId": 202
+          }
+        },
+        {
+          "key": "worker-201",
+          "status": 409,
+          "response": {
+            "status": 409,
+            "message": "工单状态已变化"
+          }
+        }
+      ],
+      "winnerKey": "worker-202",
+      "winnerWorkerId": 202,
+      "loserKey": "worker-201",
+      "loserStatus": 409,
+      "loserMessage": "工单状态已变化",
+      "history": [
+        {
+          "id": 9,
+          "action": "CREATE",
+          "actorId": 102,
+          "status": "OPEN",
+          "note": "提交报修"
+        },
+        {
+          "id": 10,
+          "action": "CLAIM",
+          "actorId": 202,
+          "status": "ASSIGNED",
+          "note": "维修员 202"
+        }
+      ],
+      "winnerTaskHasOrder": true,
+      "loserTaskHasOrder": false,
+      "availableHasOrder": false
+    },
+    {
+      "round": 3,
+      "orderId": 5,
+      "creator": "student-101",
+      "results": [
+        {
+          "key": "worker-201",
+          "status": 200,
+          "response": {
+            "id": 5,
+            "status": "ASSIGNED",
+            "workerId": 201
+          }
+        },
+        {
+          "key": "worker-202",
+          "status": 409,
+          "response": {
+            "status": 409,
+            "message": "工单状态已变化"
+          }
+        }
+      ],
+      "winnerKey": "worker-201",
+      "winnerWorkerId": 201,
+      "loserKey": "worker-202",
+      "loserStatus": 409,
+      "loserMessage": "工单状态已变化",
+      "history": [
+        {
+          "id": 11,
+          "action": "CREATE",
+          "actorId": 101,
+          "status": "OPEN",
+          "note": "提交报修"
+        },
+        {
+          "id": 12,
+          "action": "CLAIM",
+          "actorId": 201,
+          "status": "ASSIGNED",
+          "note": "维修员 201"
+        }
+      ],
+      "winnerTaskHasOrder": true,
+      "loserTaskHasOrder": false,
+      "availableHasOrder": false
+    }
+  ],
+  "finalSnapshot": {
+    "student101Orders": [
+      {
+        "id": 5,
+        "status": "ASSIGNED",
+        "workerId": 201,
+        "room": "2栋 303",
+        "description": "并发测试单 3"
+      },
+      {
+        "id": 3,
+        "status": "ASSIGNED",
+        "workerId": 202,
+        "room": "2栋 301",
+        "description": "并发测试单 1"
+      },
+      {
+        "id": 2,
+        "status": "ASSIGNED",
+        "workerId": 201,
+        "room": "5栋 201",
+        "description": "插座没电"
+      },
+      {
+        "id": 1,
+        "status": "DONE",
+        "workerId": 201,
+        "room": "3栋 402",
+        "description": "水龙头漏水"
+      }
+    ],
+    "student102Orders": [
+      {
+        "id": 4,
+        "status": "ASSIGNED",
+        "workerId": 202,
+        "room": "2栋 302",
+        "description": "并发测试单 2"
+      }
+    ]
+  }
+}

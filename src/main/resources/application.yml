@@ -1,0 +1,19 @@
+server:
+  address: 127.0.0.1
+  port: 8080
+spring:
+  datasource:
+    url: "jdbc:mysql://127.0.0.1:3306/dorm_repair_day02?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai&sslMode=DISABLED&allowPublicKeyRetrieval=true"
+    # 保留实验一实际使用的 MySQL 账号与密码（也可通过环境变量 DORM_DB_USER / DORM_DB_PASSWORD 覆盖）
+    username: "${DORM_DB_USER:dorm_repair}"
+    password: "${DORM_DB_PASSWORD:DormRepair@2026}"
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+springdoc:
+  paths-to-match: /api/**

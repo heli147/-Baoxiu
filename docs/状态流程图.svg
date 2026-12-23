@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="920" viewBox="0 0 1600 920">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563EB"/>
+    </marker>
+    <style>
+      text { font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .title { font-size: 34px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-size: 17px; fill: #475569; }
+      .state-en { font-size: 21px; font-weight: 700; }
+      .state-cn { font-size: 17px; font-weight: 600; fill: #334155; }
+      .state-sub { font-size: 13px; fill: #64748B; }
+      .t-title { font-size: 15px; font-weight: 700; fill: #1E293B; }
+      .t-actor { font-size: 13px; fill: #475569; }
+      .t-event { font-size: 12.5px; font-weight: 700; fill: #2563EB; }
+      .badge { font-size: 15px; font-weight: 700; fill: #FFFFFF; }
+      .reject-title { font-size: 19px; font-weight: 700; fill: #991B1B; }
+      .reject-main { font-size: 15px; font-weight: 700; fill: #7F1D1D; }
+      .reject-sub { font-size: 13px; fill: #B91C1C; }
+      .footer { font-size: 15px; font-weight: 600; fill: #0F172A; }
+      .footer-sub { font-size: 13.5px; fill: #475569; }
+    </style>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="1600" height="920" fill="#F8FAFC"/>
+  <rect x="0" y="0" width="1600" height="8" fill="#2563EB"/>
+
+  <!-- 标题 -->
+  <text x="70" y="68" class="title">宿舍报修工单状态流程图（实验二 · 抢单与进度跟踪）</text>
+  <text x="70" y="100" class="subtitle">有限状态机：每次成功操作 = 条件更新 work_order + 追加 order_event（同一个 @Transactional 事务）</text>
+
+  <!-- 状态框：新工单 -->
+  <g filter="url(#shadow)">
+    <rect x="65" y="250" width="190" height="116" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="8 6"/>
+  </g>
+  <text x="160" y="292" text-anchor="middle" class="state-en" fill="#475569">新工单</text>
+  <text x="160" y="318" text-anchor="middle" class="state-cn">尚未提交</text>
+  <text x="160" y="343" text-anchor="middle" class="state-sub">work_order 无记录</text>
+
+  <!-- OPEN -->
+  <g filter="url(#shadow)">
+    <rect x="385" y="250" width="190" height="116" rx="18" fill="#EFF6FF" stroke="#2563EB" stroke-width="2.5"/>
+  </g>
+  <text x="480" y="290" text-anchor="middle" class="state-en" fill="#1D4ED8">OPEN</text>
+  <text x="480" y="316" text-anchor="middle" class="state-cn">待接单</text>
+  <text x="480" y="342" text-anchor="middle" class="state-sub">worker_id = NULL</text>
+
+  <!-- ASSIGNED -->
+  <g filter="url(#shadow)">
+    <rect x="705" y="250" width="190" height="116" rx="18" fill="#FFF7ED" stroke="#EA580C" stroke-width="2.5"/>
+  </g>
+  <text x="800" y="290" text-anchor="middle" class="state-en" fill="#C2410C">ASSIGNED</text>
+  <text x="800" y="316" text-anchor="middle" class="state-cn">已接单</text>
+  <text x="800" y="342" text-anchor="middle" class="state-sub">worker_id = 负责人</text>
+
+  <!-- IN_PROGRESS -->
+  <g filter="url(#shadow)">
+    <rect x="1025" y="250" width="190" height="116" rx="18" fill="#F5F3FF" stroke="#7C3AED" stroke-width="2.5"/>
+  </g>
+  <text x="1120" y="290" text-anchor="middle" class="state-en" fill="#6D28D9">IN_PROGRESS</text>
+  <text x="1120" y="316" text-anchor="middle" class="state-cn">维修中</text>
+  <text x="1120" y="342" text-anchor="middle" class="state-sub">仅负责人可更新</text>
+
+  <!-- DONE -->
+  <g filter="url(#shadow)">
+    <rect x="1345" y="250" width="190" height="116" rx="18" fill="#ECFDF5" stroke="#059669" stroke-width="2.5"/>
+  </g>
+  <text x="1440" y="290" text-anchor="middle" class="state-en" fill="#047857">DONE</text>
+  <text x="1440" y="316" text-anchor="middle" class="state-cn">已完成</text>
+  <text x="1440" y="342" text-anchor="middle" class="state-sub">终态 · 不可再流转</text>
+
+  <!-- 箭头 1：新工单 -> OPEN -->
+  <line x1="256" y1="308" x2="379" y2="308" stroke="#2563EB" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="322" y="200" text-anchor="middle" class="t-title">① 提交报修</text>
+  <text x="322" y="221" text-anchor="middle" class="t-actor">学生 101 / 102</text>
+  <text x="322" y="241" text-anchor="middle" class="t-event">CREATE → OPEN</text>
+
+  <!-- 箭头 2：OPEN -> ASSIGNED -->
+  <line x1="576" y1="308" x2="699" y2="308" stroke="#2563EB" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="648" y="200" text-anchor="middle" class="t-title">② 抢单</text>
+  <text x="648" y="221" text-anchor="middle" class="t-actor">维修员 201 / 202</text>
+  <text x="648" y="241" text-anchor="middle" class="t-event">CLAIM → ASSIGNED</text>
+
+  <!-- 箭头 3：ASSIGNED -> IN_PROGRESS -->
+  <line x1="896" y1="308" x2="1019" y2="308" stroke="#2563EB" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="968" y="184" text-anchor="middle" class="t-title">③ 开工</text>
+  <text x="968" y="205" text-anchor="middle" class="t-actor">仅当前负责人</text>
+  <text x="968" y="224" text-anchor="middle" class="t-actor">请求体 note 必填（≤200）</text>
+  <text x="968" y="243" text-anchor="middle" class="t-event">START → IN_PROGRESS</text>
+
+  <!-- 箭头 4：IN_PROGRESS -> DONE -->
+  <line x1="1216" y1="308" x2="1339" y2="308" stroke="#2563EB" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="1288" y="184" text-anchor="middle" class="t-title">④ 完工</text>
+  <text x="1288" y="205" text-anchor="middle" class="t-actor">仅当前负责人</text>
+  <text x="1288" y="224" text-anchor="middle" class="t-actor">请求体 note 必填（≤200）</text>
+  <text x="1288" y="243" text-anchor="middle" class="t-event">FINISH → DONE</text>
+
+  <!-- 状态框内的历史事件徽章 -->
+  <g>
+    <rect x="406" y="376" width="148" height="28" rx="14" fill="#DBEAFE"/>
+    <text x="480" y="396" text-anchor="middle" class="badge" fill="#1D4ED8">历史：CREATE</text>
+  </g>
+  <g>
+    <rect x="726" y="376" width="148" height="28" rx="14" fill="#FFEDD5"/>
+    <text x="800" y="396" text-anchor="middle" class="badge" fill="#C2410C">历史：CLAIM</text>
+  </g>
+  <g>
+    <rect x="1046" y="376" width="148" height="28" rx="14" fill="#EDE9FE"/>
+    <text x="1120" y="396" text-anchor="middle" class="badge" fill="#6D28D9">历史：START</text>
+  </g>
+  <g>
+    <rect x="1366" y="376" width="148" height="28" rx="14" fill="#D1FAE5"/>
+    <text x="1440" y="396" text-anchor="middle" class="badge" fill="#047857">历史：FINISH</text>
+  </g>
+
+  <!-- 操作约束表 -->
+  <g filter="url(#shadow)">
+    <rect x="65" y="440" width="1470" height="92" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <text x="90" y="472" class="reject-title" fill="#1E3A8A">流转规则一览</text>
+  <text x="90" y="500" class="footer-sub">提交：学生，新工单 → OPEN，历史 CREATE（“提交报修”）；抢单：维修员，OPEN → ASSIGNED，历史 CLAIM（“维修员 + 编号”）；</text>
+  <text x="90" y="520" class="footer-sub">开工：当前负责人，ASSIGNED → IN_PROGRESS，历史 START（note）；完工：当前负责人，IN_PROGRESS → DONE，历史 FINISH（note）。</text>
+
+  <!-- 拒绝流转区域 -->
+  <g filter="url(#shadow)">
+    <rect x="65" y="560" width="1470" height="252" rx="18" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+  </g>
+  <text x="90" y="598" class="reject-title">✗ 非法流转 / 越权 / 并发失败（均返回错误状态码，且不会追加 order_event 历史）</text>
+
+  <!-- 6 个拒绝卡片，3 列 × 2 行 -->
+  <g>
+    <rect x="90" y="620" width="450" height="74" rx="12" fill="#FFFFFF" stroke="#FECACA"/>
+    <text x="110" y="650" class="reject-main">学生抢单 或 学生访问待接池</text>
+    <text x="110" y="674" class="reject-sub">角色不符 → 403（当前角色无此操作权限）</text>
+  </g>
+  <g>
+    <rect x="575" y="620" width="450" height="74" rx="12" fill="#FFFFFF" stroke="#FECACA"/>
+    <text x="595" y="650" class="reject-main">ASSIGNED 工单直接完工</text>
+    <text x="595" y="674" class="reject-sub">违反状态顺序（必须先开工）→ 409，状态仍 ASSIGNED</text>
+  </g>
+  <g>
+    <rect x="1060" y="620" width="450" height="74" rx="12" fill="#FFFFFF" stroke="#FECACA"/>
+    <text x="1080" y="650" class="reject-main">非当前负责人开工 / 完工</text>
+    <text x="1080" y="674" class="reject-sub">归属校验不通过 → 403（只能更新本人负责的工单）</text>
+  </g>
+  <g>
+    <rect x="90" y="710" width="450" height="74" rx="12" fill="#FFFFFF" stroke="#FECACA"/>
+    <text x="110" y="740" class="reject-main">DONE 工单再次完工</text>
+    <text x="110" y="764" class="reject-sub">原状态不满足 IN_PROGRESS → 409，历史仍为 4 条</text>
+  </g>
+  <g>
+    <rect x="575" y="710" width="450" height="74" rx="12" fill="#FFFFFF" stroke="#FECACA"/>
+    <text x="595" y="740" class="reject-main">工单不存在（如抢 id=999999）</text>
+    <text x="595" y="764" class="reject-sub">selectById 查无记录 → 404（工单不存在）</text>
+  </g>
+  <g>
+    <rect x="1060" y="710" width="450" height="74" rx="12" fill="#FFFFFF" stroke="#FECACA"/>
+    <text x="1080" y="740" class="reject-main">note 为空 / 超 200 字</text>
+    <text x="1080" y="764" class="reject-sub">@Valid 校验失败 → 400，fields.note 提示原因</text>
+  </g>
+
+  <!-- 底部：并发说明 -->
+  <g filter="url(#shadow)">
+    <rect x="65" y="832" width="1470" height="70" rx="14" fill="#0F172A"/>
+  </g>
+  <text x="90" y="861" class="footer" fill="#FFFFFF">并发抢单唯一胜者：UPDATE work_order SET status='ASSIGNED', worker_id=? WHERE id=? AND status='OPEN' —— rows=1 的维修员成功，另一人 rows=0 → 409，且只有一条 CLAIM。</text>
+  <text x="90" y="884" class="footer-sub" fill="#E2E8F0">思考题：ASSIGNED 工单不能直接完工（409，须先开工）；学生不能领取工单（403）；所有失败路径都在 log(...) 之前抛出，因此不会追加历史。</text>
+</svg>
