@@ -218,34 +218,44 @@
             </div>
           </form>
           <aside class="create-side">
-            <div class="card">
-              <h3 class="card-title">报修流程</h3>
+            <details class="card fold-card" open>
+              <summary class="fold-summary">
+                <span class="card-title">报修流程</span>
+                <svg class="ic fold-chevron"><use href="#i-chevron-right"/></svg>
+              </summary>
               <ol class="steps">
                 <li><i>1</i><div><b>提交报修</b><small>填写故障信息与现场照片</small></div></li>
                 <li><i>2</i><div><b>维修员抢单</b><small>按紧急程度优先派单</small></div></li>
                 <li><i>3</i><div><b>上门维修</b><small>开工 / 完工进度实时通知</small></div></li>
                 <li><i>4</i><div><b>验收评价</b><small>满意给五星，不满意可申请返修</small></div></li>
               </ol>
-            </div>
+            </details>
             <div class="card ai-card">
               <h3 class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>AI 故障分析</h3>
-              <p class="ai-desc">读取左侧填写的故障类别、故障描述和已选现场照片（最多取前 3 张 JPG / PNG），按固定模板给出故障分析、简单排查建议和安全提醒；也可以直接提交报修。</p>
+              <p class="ai-desc">读取左侧故障描述与已选现场照片（最多前 3 张 JPG / PNG），生成故障分析、简单排查与安全提醒。</p>
               <div class="ai-upload">
                 <span class="ai-source-badge" id="aiPhotoInfo">未选择照片 · 仅根据文字分析</span>
                 <img src="/repair-robot.svg" class="ai-robot" alt="">
               </div>
               <button type="button" class="btn btn-primary btn-block" id="analyzeBtn">✦ AI 分析故障</button>
               <p class="ai-status" id="aiStatus"></p>
-              <div id="aiResult" class="ai-result hidden"></div>
+              <button type="button" class="ai-latest hidden" id="openAiResultBtn">
+                <span class="ai-latest-ic"><svg class="ic"><use href="#i-check"/></svg></span>
+                <span class="ai-latest-text"><b id="aiLatestTitle">已生成分析</b><small>点击查看完整建议</small></span>
+                <svg class="ic ai-latest-arrow"><use href="#i-chevron-right"/></svg>
+              </button>
             </div>
-            <div class="card tip-card">
-              <h3 class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>温馨提示</h3>
+            <details class="card fold-card tip-card">
+              <summary class="fold-summary">
+                <span class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>温馨提示</span>
+                <svg class="ic fold-chevron"><use href="#i-chevron-right"/></svg>
+              </summary>
               <ul class="tips">
                 <li>写清楚宿舍楼栋和房间号，能加快上门速度</li>
                 <li>紧急情况（漏电、爆管）请选择「特急」</li>
                 <li>维修期间可在工单详情里给师傅留言</li>
               </ul>
-            </div>
+            </details>
           </aside>
         </div>
       </section>
@@ -361,6 +371,22 @@
 
 <!-- ===== 弹窗 / 灯箱 / Toast ===== -->
 <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+<div id="aiModal" class="modal ai-modal hidden" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+  <div class="modal-box ai-modal-box">
+    <div class="modal-head ai-modal-head">
+      <div>
+        <h3 id="aiModalTitle">AI 故障分析</h3>
+        <p class="modal-sub" id="aiModalSub">结果仅供参考，请以现场检查和维修人员判断为准</p>
+      </div>
+      <button class="modal-close" type="button" id="aiModalClose" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="ai-modal-body" id="aiModalBody"></div>
+    <div class="modal-foot ai-modal-foot">
+      <button class="btn btn-ghost" type="button" id="aiModalReanalyze"><svg class="ic"><use href="#i-refresh"/></svg>重新分析</button>
+      <button class="btn btn-primary" type="button" id="aiModalCloseBtn">关闭，继续填写</button>
+    </div>
+  </div>
+</div>
 <div id="lightbox" class="lightbox hidden" onclick="closeLightbox()">
   <img id="lightboxImg" alt="图片预览">
   <button class="lightbox-x" type="button" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
