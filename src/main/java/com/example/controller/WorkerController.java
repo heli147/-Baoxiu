@@ -16,25 +16,20 @@ import org.springframework.web.bind.annotation.*;
 @SecurityRequirement(name = "token")
 public class WorkerController {
     private final OrderService service;
-    private final AuthService auth;
 
-    public WorkerController(OrderService service, AuthService auth) {
+    public WorkerController(OrderService service) {
         this.service = service;
-        this.auth = auth;
     }
 
     @GetMapping
     @Operation(summary = "维修员评分榜（按平均分降序）")
-    List<WorkerRating> board(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token) {
-        auth.resolve(token);
+    List<WorkerRating> board(@Parameter(hidden = true) AuthService.Actor actor) {
         return service.workerBoard();
     }
 
     @GetMapping("/{id}/rating")
     @Operation(summary = "单个维修员评分统计（平均分与评价数）")
-    WorkerRating rating(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
-                        @PathVariable("id") long id) {
-        auth.resolve(token);
+    WorkerRating rating(@Parameter(hidden = true) AuthService.Actor actor, @PathVariable("id") long id) {
         return service.workerRating(id);
     }
 

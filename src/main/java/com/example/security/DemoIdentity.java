@@ -1,32 +1,34 @@
 package com.example.security;
 
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.*;
 
 @Component
 public class DemoIdentity {
-    public enum Role { STUDENT, WORKER, ADMIN }
-    public record Actor(long id, Role role, String name) {}
-
     // 本机课堂复现用的预置凭据。身份和角色由服务器从凭据映射得到。
-    // 实验二在两名学生的基础上新增两名维修员：worker-201→201 WORKER、worker-202→202 WORKER。
-    private final Map<String, Actor> actors = Map.of(
-        "student-101", new Actor(101, Role.STUDENT, "学生 101"),
-        "student-102", new Actor(102, Role.STUDENT, "学生 102"),
-        "worker-201", new Actor(201, Role.WORKER, "维修员 201"),
-        "worker-202", new Actor(202, Role.WORKER, "维修员 202")
+    private final Map<String, AuthService.Actor> actors = Map.of(
+        "student-101", new AuthService.Actor(101, AuthService.Role.STUDENT, "学生 101"),
+        "student-102", new AuthService.Actor(102, AuthService.Role.STUDENT, "学生 102"),
+        "worker-201", new AuthService.Actor(201, AuthService.Role.WORKER, "维修员 201"),
+        "worker-202", new AuthService.Actor(202, AuthService.Role.WORKER, "维修员 202")
     );
 
-    public Actor resolve(String key) {
-        Actor actor = key == null ? null : actors.get(key);
+    // 课堂凭据开关：默认开启以兼容实验一/实验二验收；生产环境把 demo.classroom.enabled 设为 false 即可关闭。
+    private final boolean enabled;
+
+    public DemoIdentity(@Value("${demo.classroom.enabled:true}") boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public AuthService.Actor resolve(String key) {
+        if (!enabled) {
+            throw new ResponseStatusException(UNAUTHORIZED, "课堂凭据已关闭，请使用账号密码登录");
+        }
+        AuthService.Actor actor = key == null ? null : actors.get(key);
         if (actor == null) throw new ResponseStatusException(UNAUTHORIZED, "请输入有效的课堂凭据");
         return actor;
     }
-
-    public void require(Actor actor, Role role) {
-        if (actor.role() != role) throw new ResponseStatusException(FORBIDDEN, "当前角色无此操作权限");
-    }
-
 }

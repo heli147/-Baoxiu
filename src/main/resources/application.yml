@@ -13,6 +13,16 @@ spring:
       mode: always
       encoding: UTF-8
       schema-locations: classpath:db/schema.sql
+
+# 登录令牌有效期（小时）：超过后令牌自动失效；每次登录/注册时顺带清理过期会话
+auth:
+  session:
+    ttl-hours: 24
+
+# 课堂凭据（X-Demo-Key）开关：true 保留实验一/实验二验收兼容；生产环境改为 false 关闭
+demo:
+  classroom:
+    enabled: true
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true

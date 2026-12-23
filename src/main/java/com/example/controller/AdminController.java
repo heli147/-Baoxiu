@@ -20,39 +20,37 @@ import org.springframework.web.bind.annotation.*;
 @SecurityRequirement(name = "token")
 public class AdminController {
     private final AdminService admin;
-    private final AuthService auth;
 
-    public AdminController(AdminService admin, AuthService auth) {
+    public AdminController(AdminService admin) {
         this.admin = admin;
-        this.auth = auth;
     }
 
     @GetMapping("/overview")
     @Operation(summary = "平台数据概览（工单各状态数量、账号、评价）")
-    AdminOverview overview(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token) {
-        return admin.overview(auth.resolve(token));
+    AdminOverview overview(@Parameter(hidden = true) AuthService.Actor actor) {
+        return admin.overview(actor);
     }
 
     @GetMapping("/orders")
     @Operation(summary = "全部工单（可按 status / category 筛选）")
-    List<WorkOrder> orders(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
-                           @RequestParam(required = false) String status,
-                           @RequestParam(required = false) String category) {
-        return admin.orders(auth.resolve(token), status, category);
+    List<WorkOrder> orders(@Parameter(hidden = true) AuthService.Actor actor,
+                           @RequestParam(required = false) WorkOrder.Status status,
+                           @RequestParam(required = false) WorkOrder.Category category) {
+        return admin.orders(actor, status, category);
     }
 
     @GetMapping("/users")
     @Operation(summary = "全部账号列表")
-    List<AdminUserView> users(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token) {
-        return admin.users(auth.resolve(token));
+    List<AdminUserView> users(@Parameter(hidden = true) AuthService.Actor actor) {
+        return admin.users(actor);
     }
 
     @PostMapping("/users/{id}/status")
     @Operation(summary = "启用/禁用账号（不能禁用自己）")
-    AdminUserView setStatus(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+    AdminUserView setStatus(@Parameter(hidden = true) AuthService.Actor actor,
                             @PathVariable("id") long id,
                             @Valid @RequestBody UserStatusRequest input) {
-        return admin.setUserStatus(auth.resolve(token), id, input.enabled());
+        return admin.setUserStatus(actor, id, input.enabled());
     }
 
 }

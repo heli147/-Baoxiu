@@ -44,8 +44,8 @@ public class AuthController {
 
     @GetMapping("/me")
     @Operation(summary = "当前登录用户信息")
-    AuthService.Actor me(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token) {
-        return auth.resolve(token);
+    AuthService.Actor me(@Parameter(hidden = true) AuthService.Actor actor) {
+        return actor;
     }
 
 }

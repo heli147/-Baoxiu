@@ -14,6 +14,10 @@ import com.example.mapper.OrderMapper;
 import com.example.mapper.OrderReviewMapper;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +29,8 @@ import static org.springframework.http.HttpStatus.*;
 // 业务层：上接 OrderController，下接 OrderMapper；学生编号只来自身份对象，不接受客户端传入。
 @Service
 public class OrderService {
+    private static final Logger LOG = LoggerFactory.getLogger(OrderService.class);
+
     private final OrderMapper mapper;
     private final OrderEventMapper eventMapper;
     private final OrderReviewMapper reviewMapper;
@@ -48,6 +54,7 @@ public class OrderService {
         order.description = input.description().strip();
         mapper.insert(order);
         log(order.id, actor.id(), "CREATE", WorkOrder.Status.OPEN, "提交报修");
+        LOG.info("学生 {} 提交报修，工单 {}", actor.id(), order.id);
         return find(order.id);
     }
 
@@ -88,16 +95,20 @@ public class OrderService {
             .set("worker_id", actor.id())
             .setSql("updated_at = CURRENT_TIMESTAMP"));
         if (rows != 1) {
+            LOG.warn("抢单失败：工单 {} 已被抢走或状态已变化，维修员 {}", id, actor.id());
             throw new ResponseStatusException(CONFLICT, "工单状态已变化");
         }
         log(id, actor.id(), "CLAIM", ASSIGNED, "维修员 " + actor.id());
+        LOG.info("维修员 {} 抢单成功，工单 {}", actor.id(), id);
         return find(id);
     }
 
-    // 维修员评分榜：所有维修员的平均分与评价数，按平均分降序（无评价排后面）。
+    // 维修员评分榜：一条聚合 SQL 查出各维修员评价统计，再按平均分降序（无评价排后面）。
     public List<WorkerRating> workerBoard() {
+        Map<Long, WorkerRating> stats = reviewMapper.aggregateByWorker().stream()
+            .collect(Collectors.toMap(WorkerRating::workerId, r -> r, (a, b) -> a));
         return identity.workers().stream()
-            .map(w -> workerRating(w.id()))
+            .map(w -> normalize(w.id(), stats.get(w.id())))
             .sorted(Comparator.comparingDouble(WorkerRating::averageRating).reversed()
                 .thenComparingLong(WorkerRating::workerId))
             .toList();
@@ -129,9 +140,11 @@ public class OrderService {
             .set("status", to)
             .setSql("updated_at = CURRENT_TIMESTAMP"));
         if (rows != 1) {
+            LOG.warn("状态流转失败：工单 {} 当前状态不是 {}，维修员 {}", id, from, actor.id());
             throw new ResponseStatusException(CONFLICT, "工单状态已变化");
         }
         log(id, actor.id(), to == IN_PROGRESS ? "START" : "FINISH", to, note);
+        LOG.info("维修员 {} 将工单 {} 更新为 {}", actor.id(), id, to);
         return find(id);
     }
 
@@ -173,6 +186,7 @@ public class OrderService {
             throw new ResponseStatusException(CONFLICT, "该工单已评价");
         }
         log(id, actor.id(), "REVIEW", DONE, "评分 " + input.rating() + " 星");
+        LOG.info("学生 {} 评价工单 {}：{} 星", actor.id(), id, input.rating());
         return reviewMapper.selectById(review.id);
     }
 
@@ -187,22 +201,18 @@ public class OrderService {
         return review;
     }
 
-    // 评分统计：先取该维修员的工单 id，再取这些工单的评价，求平均分与数量。
+    // 评分统计：由数据库按维修员聚合（一条 SQL），不再先查工单 id 再 IN 查询。
     public WorkerRating workerRating(long workerId) {
-        List<Object> idObjs = mapper.selectObjs(new QueryWrapper<WorkOrder>()
-            .select("id")
-            .eq("worker_id", workerId));
-        if (idObjs.isEmpty()) {
+        return normalize(workerId, reviewMapper.aggregateForWorker(workerId));
+    }
+
+    private static WorkerRating normalize(long workerId, WorkerRating raw) {
+        if (raw == null) {
             return new WorkerRating(workerId, 0, 0.0);
         }
-        List<Long> ids = idObjs.stream().map(o -> ((Number) o).longValue()).toList();
-        List<OrderReview> reviews = reviewMapper.selectList(new QueryWrapper<OrderReview>()
-            .in("order_id", ids));
-        if (reviews.isEmpty()) {
-            return new WorkerRating(workerId, 0, 0.0);
-        }
-        double avg = reviews.stream().mapToInt(r -> r.rating).average().orElse(0);
-        return new WorkerRating(workerId, reviews.size(), Math.round(avg * 10) / 10.0);
+        long count = raw.reviewCount();
+        double avg = count == 0 ? 0.0 : Math.round(raw.averageRating() * 10) / 10.0;
+        return new WorkerRating(workerId, count, avg);
     }
 
     // 学生本人或当前负责人可访问该工单（详情/历史/评价共用）。

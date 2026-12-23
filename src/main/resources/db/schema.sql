@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS work_order (
     PRIMARY KEY (id),
     KEY idx_order_student (student_id),
     KEY idx_order_worker (worker_id),
+    KEY idx_order_status (status),
     CONSTRAINT ck_order_category CHECK (category IN ('ELECTRICAL','PLUMBING','AC','OTHER')),
     CONSTRAINT ck_order_status CHECK (status IN ('OPEN','ASSIGNED','IN_PROGRESS','DONE')),
     CONSTRAINT ck_order_worker CHECK (
@@ -63,9 +64,33 @@ CREATE TABLE IF NOT EXISTS user_session (
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     PRIMARY KEY (token),
     KEY idx_session_user (user_id),
+    KEY idx_session_created (created_at),
     CONSTRAINT fk_session_user FOREIGN KEY (user_id) REFERENCES app_user(id)
 ) ENGINE=InnoDB;
 
--- 管理员账号由系统预置：admin / admin123
+-- 管理员账号由系统预置：admin / admin123（密码以 BCrypt 加盐哈希保存）
 INSERT IGNORE INTO app_user (username, password_hash, role, display_name)
-VALUES ('admin', 'bf6b5bdb74c79ece9fc0ad0ac9fb0359f9555d4f35a83b2e6ec69ae99e09603d', 'ADMIN', '管理员');
+VALUES ('admin', '$2a$10$gyh/aFTyXKWvc.CIgGNzt.PpaE1vJ5U9z9vj7Iire5bCZt.DaEOdG', 'ADMIN', '管理员');
+
+-- 旧版本用未加盐 SHA-256 保存的管理员密码，启动时自动升级为 BCrypt。
+UPDATE app_user
+SET password_hash = '$2a$10$gyh/aFTyXKWvc.CIgGNzt.PpaE1vJ5U9z9vj7Iire5bCZt.DaEOdG'
+WHERE username = 'admin'
+  AND password_hash = 'bf6b5bdb74c79ece9fc0ad0ac9fb0359f9555d4f35a83b2e6ec69ae99e09603d';
+
+-- 已存在的旧库补齐索引（幂等：索引不存在时才创建）。新库在上面建表时已包含。
+SET @idx_order_status := (SELECT COUNT(*) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'work_order' AND INDEX_NAME = 'idx_order_status');
+SET @ddl_order_status := IF(@idx_order_status = 0,
+    'ALTER TABLE work_order ADD INDEX idx_order_status (status)', 'SELECT 1');
+PREPARE stmt_order_status FROM @ddl_order_status;
+EXECUTE stmt_order_status;
+DEALLOCATE PREPARE stmt_order_status;
+
+SET @idx_session_created := (SELECT COUNT(*) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session' AND INDEX_NAME = 'idx_session_created');
+SET @ddl_session_created := IF(@idx_session_created = 0,
+    'ALTER TABLE user_session ADD INDEX idx_session_created (created_at)', 'SELECT 1');
+PREPARE stmt_session_created FROM @ddl_session_created;
+EXECUTE stmt_session_created;
+DEALLOCATE PREPARE stmt_session_created;

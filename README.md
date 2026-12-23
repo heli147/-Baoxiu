@@ -538,3 +538,30 @@ $env:MYSQL_PWD = 'DormRepair@2026'
 - 前端页面：`http://127.0.0.1:8080/`；接口文档：`http://127.0.0.1:8080/swagger-ui/index.html`。
 - 管理员登录：`admin / admin123`；学生、维修员可在页面注册后登录，或继续使用上面的 `X-Demo-Key` 课堂凭据。
 - 队友原始说明见 [`docs/队友仓库/README.md`](docs/队友仓库/README.md)。
+
+---
+
+## 十一、优化改动说明（feature/optimize 分支）
+
+### 11.1 安全
+
+- **密码改为 BCrypt 加盐哈希**：注册使用 BCrypt 保存；登录兼容旧版 `SHA-256(用户名:密码)` 哈希，旧账号首次登录成功后自动升级为 BCrypt。预置管理员 `admin / admin123` 在 `schema.sql` 中已改为 BCrypt 哈希，启动时自动把旧库中的旧哈希升级。
+- **登录令牌增加有效期**：`auth.session.ttl-hours` 默认 24 小时，过期的令牌在 `resolve()` 时自动失效并删除；每次登录/注册顺带清理过期会话。
+- **课堂凭据可关闭**：`demo.classroom.enabled` 默认 `true` 以兼容实验验收，生产环境改为 `false` 后 `X-Demo-Key` 立即返回 401。
+- `AppUser.passwordHash` 加 `@JsonIgnore`，避免误返回实体时泄露密码哈希。
+
+### 11.2 性能
+
+- 评分榜 `GET /api/workers` 改为一条 `GROUP BY worker_id` 聚合 SQL，消除逐个维修员查询的 N+1。
+- 单个维修员评分 `GET /api/workers/{id}/rating` 改为一条聚合 SQL。
+- 管理员概览的工单状态统计、账号角色统计、评价数量/平均分全部由数据库聚合计算。
+- 新增索引：`work_order.status`、`user_session.created_at`，旧库启动时由 `schema.sql` 自动补齐（幂等）。
+
+### 11.3 结构与工程化
+
+- 新增 `ActorArgumentResolver`：控制器直接声明 `AuthService.Actor actor` 参数即可获得当前登录身份，`OrderController` 等去掉了重复的请求头解析代码；身份来源仍是 `Authorization: Bearer <token>` 优先、`X-Demo-Key` 回退。
+- 管理员工单筛选参数 `status` / `category` 改为枚举类型，非法值返回 400。
+- `ApiErrors` 增加参数类型错误处理与兜底异常处理：Spring MVC 自带异常按原状态码返回统一 JSON，未预期异常记录日志并返回 500。
+- 关键业务（注册、登录失败、抢单、状态流转、评价）增加 SLF4J 日志。
+- 新增 19 个单元测试：`src/test/java/com/example/service/AuthServiceTest.java`、`OrderServiceTest.java`，执行 `mvn test` 即可运行。
+- `.gitignore` 忽略 IDEA 自动生成的 `.idea/vcs.xml`。
