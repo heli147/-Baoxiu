@@ -495,3 +495,45 @@ $env:MYSQL_PWD = 'DormRepair@2026'
 | 实验一旧接口还能用吗？ | 可以，`POST /api/orders`、`GET /api/orders/mine` 保持原路径与逻辑，并在 `dorm_repair_day02` 中回归通过 |
 | 历史 JSON 里没有 `orderId` | 正常，实体 `OrderEvent.orderId` 加了 `@JsonIgnore`，数据库 `order_event.order_id` 仍保存了工单编号 |
 | 想让数据库重新回到空库重测 | 执行 6.5 中的 `TRUNCATE TABLE order_event; TRUNCATE TABLE work_order;`（注意先关闭外键检查），再重新测试 |
+
+---
+
+## 十、合并队友仓库说明（heli147/-Baoxiu）
+
+本目录已于 2026-12-23 合并队友仓库 `https://github.com/heli147/-Baoxiu.git`（`origin/main` 分支，提交 `40d49c7 添加宿舍报修系统源码、README 与实验测试记录`），合并前基线已打上 git 提交，备份位于 `D:\Demo1\demo1-合并前备份`。
+
+### 10.1 合并后新增的功能
+
+| 模块 | 内容 |
+| --- | --- |
+| 账号体系 | 注册（STUDENT / WORKER）、登录（返回令牌）、退出、`GET /api/auth/me`；令牌保存于 `user_session` 表；预置管理员 `admin / admin123` |
+| 学生 | 在原有提交/查询/历史基础上新增：查看工单详情 `GET /api/orders/{id}`、对已完成工单评价 `POST /api/orders/{id}/review`、查看评价 `GET /api/orders/{id}/review` |
+| 维修员 | 新增维修员评分榜 `GET /api/workers`、个人评分统计 `GET /api/workers/{id}/rating` |
+| 管理员 | 平台概览 `GET /api/admin/overview`、全部工单筛选 `GET /api/admin/orders`、账号列表 `GET /api/admin/users`、启用/禁用账号 `POST /api/admin/users/{id}/status` |
+| 前端页面 | `src/main/resources/static/index.html`（原生 HTML+CSS+JS 单页应用，学生 / 维修员 / 管理员三套视图），启动后访问 `http://127.0.0.1:8080/` |
+| 数据库 | `src/main/resources/db/schema.sql` 与 `sql/day02-init.sql` 新增 `order_review`、`app_user`、`user_session` 三张表，并预置管理员账号 |
+
+### 10.2 身份认证：两套方式并存
+
+- **队友版本（主方式）**：先调用 `POST /api/auth/login`（或 `/api/auth/register`）拿到令牌，再在请求头携带 `Authorization: Bearer <token>`；Swagger 中 Authorize 填 `Bearer <token>`（安全方案名 `token`）。
+- **实验一/实验二兼容方式**：`/api/orders/**` 接口仍支持课堂凭据请求头 `X-Demo-Key: student-101 / student-102 / worker-201 / worker-202`（安全方案名 `classroom`），因此 `docs/api-test-day02.py` 等原有验收脚本无需改动即可运行。
+
+### 10.3 冲突处理结果
+
+| 文件 | 处理 |
+| --- | --- |
+| `pom.xml`、`.gitignore` | 两边一致，自动合并 |
+| `OrderController.java` | 以队友版本为基准（新增详情/评价），并加入 `X-Demo-Key` 课堂凭据回退解析 |
+| `OrderService.java` | 采用队友版本（含详情、评价、评分统计、管理员可查看） |
+| `OpenApiConfig.java` | 同时声明 `token` 与 `classroom` 两个安全方案，版本号 2.0 |
+| `application.yml` | 保留本机实验数据库账号 `dorm_repair / DormRepair@2026`，合并队友的 `encoding` 与 Swagger UI 增强配置 |
+| `schema.sql` | 采用队友版本（包含原有 `work_order`、`order_event` 并新增三张表与管理员种子数据） |
+| 实体 / Mapper / DTO / 异常处理 | 功能一致，保留 demo1 版本较完整的注释；`CreateOrderRequest` 采用队友版本；`ProgressRequest` 保留 demo1 的中文校验提示 |
+| `README.md` | 保留 demo1 文档为主体，在末尾追加本节合并说明；队友原始 README 与两份测试记录归档到 `docs/队友仓库/` |
+
+### 10.4 合并后启动与验证
+
+- 启动方式不变：运行 `RepairApplication` 或双击 `一键启动实验二.cmd`；应用启动时自动执行 `classpath:db/schema.sql` 补建新表。
+- 前端页面：`http://127.0.0.1:8080/`；接口文档：`http://127.0.0.1:8080/swagger-ui/index.html`。
+- 管理员登录：`admin / admin123`；学生、维修员可在页面注册后登录，或继续使用上面的 `X-Demo-Key` 课堂凭据。
+- 队友原始说明见 [`docs/队友仓库/README.md`](docs/队友仓库/README.md)。

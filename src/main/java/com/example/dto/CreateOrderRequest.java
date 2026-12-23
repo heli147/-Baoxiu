@@ -7,5 +7,5 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record CreateOrderRequest(@NotNull WorkOrder.Category category,
-        @NotBlank @Size(max = 80) @Schema(example = "3栋 402") String room,
+        @NotBlank @Size(max = 80) @Schema(example = "3栋 502") String room,
         @NotBlank @Size(max = 500) @Schema(example = "洗手盆下方漏水") String description) {}

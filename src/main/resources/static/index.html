@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>宿舍报修系统 · 演示</title>
+<style>
+  :root{
+    --bg:#0b0f19; --bg-glow1:rgba(56,110,255,.14); --bg-glow2:rgba(124,58,237,.12);
+    --surface:#121828; --surface-2:#171f33; --line:rgba(148,163,184,.14);
+    --ink:#e6edf6; --muted:#93a0b4;
+    --primary:#4f7cff; --primary-2:#7c5cff; --success:#22c55e; --warning:#f59e0b;
+    --violet:#a78bfa; --danger:#ef4444; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{
+    margin:0; color:var(--ink);
+    font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    background:
+      radial-gradient(900px 420px at 12% -10%, var(--bg-glow1), transparent 60%),
+      radial-gradient(800px 380px at 88% -12%, var(--bg-glow2), transparent 55%),
+      var(--bg);
+    background-attachment:fixed;
+  }
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#2a3654;border-radius:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  header{
+    position:sticky; top:0; z-index:10;
+    display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
+    padding:14px 30px; background:rgba(11,15,25,.72); backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:34px;height:34px;border-radius:10px;flex:none;
+    background:linear-gradient(135deg,var(--primary),var(--primary-2));
+    box-shadow:0 6px 18px rgba(79,124,255,.35);position:relative}
+  .logo::after{content:"";position:absolute;inset:9px;border-radius:6px;
+    border:2px solid rgba(255,255,255,.85);border-bottom-color:transparent;transform:rotate(45deg)}
+  header h1{font-size:17px;margin:0;letter-spacing:.3px}
+  header .sub{color:var(--muted);font-size:12px;margin-left:2px}
+  .userbox{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--ink)}
+
+  select,input,textarea{
+    font:inherit;color:var(--ink);background:var(--surface-2);
+    border:1px solid var(--line);border-radius:9px;padding:8px 11px;outline:none;transition:.15s;
+  }
+  select:focus,input:focus,textarea:focus{
+    border-color:var(--primary);box-shadow:0 0 0 3px rgba(79,124,255,.18)}
+  input::placeholder,textarea::placeholder{color:#5c6b84}
+  main{max-width:1100px;margin:26px auto 60px;padding:0 22px;display:grid;gap:18px}
+
+  .card{
+    background:linear-gradient(180deg, rgba(255,255,255,.02), transparent 38%), var(--surface);
+    border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px;
+    box-shadow:0 10px 30px rgba(0,0,0,.28);
+  }
+  .card h2{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    font-size:14.5px;margin:0 0 16px;letter-spacing:.3px}
+  .card h2::before{content:"";width:4px;height:16px;border-radius:3px;margin-right:10px;
+    background:linear-gradient(180deg,var(--primary),var(--primary-2));flex:none}
+  .card h2 .h2-left{display:flex;align-items:center;margin-right:auto}
+
+  .grid-form{display:grid;grid-template-columns:120px 1fr;gap:12px 16px;align-items:center;font-size:13.5px}
+  .grid-form label{color:var(--muted)}
+  .grid-form textarea{grid-column:2;min-height:70px;resize:vertical}
+  .grid-form button{grid-column:2;justify-self:start}
+
+  button{font:inherit;border:none;border-radius:9px;padding:8px 18px;cursor:pointer;color:#fff;
+    background:linear-gradient(135deg,var(--primary),var(--primary-2));
+    box-shadow:0 6px 16px rgba(79,124,255,.28);transition:.18s;font-size:13.5px}
+  button:hover{filter:brightness(1.08);transform:translateY(-1px)}
+  button:active{transform:none}
+  button.ghost{background:rgba(148,163,184,.1);color:var(--ink);box-shadow:none;border:1px solid var(--line)}
+  button.ghost:hover{background:rgba(148,163,184,.18)}
+  button.small{padding:5px 12px;font-size:12px;border-radius:7px}
+  button.tab.active{background:linear-gradient(135deg,var(--primary),var(--primary-2));color:#fff;border-color:transparent;box-shadow:0 6px 16px rgba(79,124,255,.28)}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{color:var(--muted);font-weight:500;text-align:left;padding:9px 10px;
+    border-bottom:1px solid var(--line);white-space:nowrap;font-size:12.5px;letter-spacing:.3px}
+  td{padding:11px 10px;border-bottom:1px solid rgba(148,163,184,.08);vertical-align:middle}
+  tbody tr{transition:background .12s}
+  tbody tr:hover{background:rgba(79,124,255,.06)}
+  tr:last-child td{border-bottom:none}
+
+  .badge{display:inline-block;padding:2.5px 11px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:.2px}
+  .st-OPEN{background:rgba(79,124,255,.16);color:#8fb0ff}
+  .st-ASSIGNED{background:rgba(167,139,250,.16);color:#c4b0ff}
+  .st-IN_PROGRESS{background:rgba(245,158,11,.16);color:#fbbf5c}
+  .st-DONE{background:rgba(34,197,94,.16);color:#5ee08a}
+  .role-STUDENT{background:rgba(79,124,255,.16);color:#8fb0ff}
+  .role-WORKER{background:rgba(249,115,22,.16);color:#ffb27a}
+  .role-ADMIN{background:rgba(239,68,68,.16);color:#ff9b9b}
+
+  .hidden{display:none!important}
+  .panel{display:grid;gap:18px}
+  .empty{color:var(--muted);text-align:center;padding:22px 0;font-size:13px}
+  .muted{color:var(--muted);font-size:12px}
+  .stats{display:flex;gap:34px;align-items:baseline}
+  .stats .num{font-size:30px;font-weight:700;
+    background:linear-gradient(135deg,#8fb0ff,#c4b0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stats .lbl{color:var(--muted);font-size:12px;margin-right:6px}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px}
+  .stat-box{background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px 14px}
+  .stat-box .k{color:var(--muted);font-size:12px}
+  .stat-box .v{font-size:22px;font-weight:700;margin-top:4px}
+  .small-select{padding:5px 10px;font-size:12.5px;border-radius:7px}
+  .actions{display:flex;gap:6px;flex-wrap:wrap}
+
+  /* 登录/注册 */
+  .auth-wrap{display:flex;justify-content:center;padding-top:28px}
+  .auth-card{width:100%;max-width:440px}
+  .auth-card h2{justify-content:center}
+  .auth-card h2::before{display:none}
+  .tabs{display:flex;gap:10px;margin-bottom:18px}
+  .tabs .tab{flex:1}
+  .auth-hint{color:var(--muted);font-size:12px;line-height:1.7;margin-top:14px}
+
+  /* modal */
+  .modal{position:fixed;inset:0;background:rgba(5,8,15,.66);backdrop-filter:blur(4px);
+    display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+  .modal .box{background:var(--surface);border:1px solid var(--line);border-radius:16px;
+    max-width:580px;width:100%;max-height:80vh;overflow:auto;padding:24px 26px;
+    box-shadow:0 30px 80px rgba(0,0,0,.55)}
+  .modal h3{margin:0 0 16px;font-size:16px;letter-spacing:.3px}
+  .modal .close{float:right}
+
+  .timeline{position:relative;margin:8px 0 0;padding-left:24px}
+  .timeline::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;
+    background:linear-gradient(180deg,var(--primary),var(--primary-2),transparent)}
+  .tl-item{position:relative;padding:0 0 18px 14px}
+  .tl-item::before{content:"";position:absolute;left:-22px;top:4px;width:11px;height:11px;border-radius:50%;
+    background:linear-gradient(135deg,var(--primary),var(--primary-2));
+    box-shadow:0 0 0 3px rgba(79,124,255,.18)}
+  .tl-item .head{font-weight:600;font-size:13.5px}
+  .tl-item .meta{color:var(--muted);font-size:12px;margin-top:3px}
+
+  .kv{display:grid;grid-template-columns:104px 1fr;gap:10px 16px;font-size:14px}
+  .kv .k{color:var(--muted)}
+  .stars{font-size:20px;letter-spacing:2px;color:#fbbf24}
+
+  /* toast */
+  #toast{position:fixed;right:24px;bottom:24px;display:flex;flex-direction:column;gap:8px;z-index:99}
+  .toast{padding:11px 18px;border-radius:11px;color:#fff;font-size:13.5px;
+    background:var(--surface-2);border:1px solid var(--line);
+    box-shadow:0 12px 30px rgba(0,0,0,.45);animation:fadein .2s ease}
+  .toast.ok{border-left:3px solid var(--success)}
+  .toast.err{border-left:3px solid var(--danger)}
+  .toast.info{border-left:3px solid var(--primary)}
+  @keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  @media (max-width:640px){
+    .grid-form{grid-template-columns:1fr}
+    .grid-form textarea,.grid-form button{grid-column:1}
+    header{padding:12px 18px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo"></div>
+    <div>
+      <h1>宿舍报修系统</h1>
+      <div class="sub">模拟市场应用 · 账号登录版</div>
+    </div>
+  </div>
+  <div id="userBox" class="userbox hidden">
+    <span class="badge" id="userBadge">-</span>
+    <span id="userName">-</span>
+    <button class="ghost small" id="logoutBtn" type="button">切换账号</button>
+  </div>
+</header>
+
+<main>
+  <!-- 登录 / 注册 -->
+  <section id="authView" class="auth-wrap">
+    <div class="card auth-card">
+      <h2><span class="h2-left">欢迎使用宿舍报修系统</span></h2>
+      <div class="tabs">
+        <button id="tabLogin" class="ghost small tab active" type="button">登录</button>
+        <button id="tabRegister" class="ghost small tab" type="button">注册新账号</button>
+      </div>
+
+      <form id="loginForm" class="grid-form">
+        <label>用户名</label>
+        <input id="liUser" required autocomplete="username" placeholder="输入用户名">
+        <label>密码</label>
+        <input id="liPass" type="password" required autocomplete="current-password" placeholder="输入密码">
+        <button type="submit">登录</button>
+      </form>
+
+      <form id="registerForm" class="grid-form hidden">
+        <label>用户名</label>
+        <input id="rgUser" required minlength="3" maxlength="30" placeholder="3~30 位字母数字">
+        <label>密码</label>
+        <input id="rgPass" type="password" required minlength="6" placeholder="至少 6 位">
+        <label>显示名</label>
+        <input id="rgName" maxlength="50" placeholder="选填，例如：小明">
+        <label>角色</label>
+        <select id="rgRole">
+          <option value="STUDENT">学生（报修、评价）</option>
+          <option value="WORKER">维修员（抢单、开工、完工）</option>
+        </select>
+        <button type="submit">注册并登录</button>
+      </form>
+
+      <div class="auth-hint">第一次使用请先「注册新账号」；已有账号直接登录。登录后在右上角可随时「切换账号」。</div>
+    </div>
+  </section>
+
+  <!-- 应用主体（登录后显示） -->
+  <section id="appView" class="hidden panel">
+    <div class="card">
+      <h2><span class="h2-left">维修员评分榜</span><button class="ghost small" id="refreshBoard" type="button">刷新</button></h2>
+      <table><thead><tr><th>排名</th><th>维修员</th><th>平均分</th><th>评价数</th></tr></thead>
+        <tbody id="boardBody"></tbody></table>
+    </div>
+
+    <!-- 学生视图 -->
+    <section id="studentPanel" class="hidden panel">
+      <div class="card">
+        <h2><span class="h2-left">提交报修</span></h2>
+        <form id="createForm" class="grid-form">
+          <label>故障类别</label>
+          <select id="category" required>
+            <option value="PLUMBING">水管（PLUMBING）</option>
+            <option value="ELECTRICAL">电路（ELECTRICAL）</option>
+            <option value="AC">空调（AC）</option>
+            <option value="OTHER">其他（OTHER）</option>
+          </select>
+          <label>宿舍号</label>
+          <input id="room" required maxlength="80" placeholder="例如：3栋 402">
+          <label>故障描述</label>
+          <textarea id="description" required maxlength="500" placeholder="例如：洗手盆下方漏水"></textarea>
+          <button type="submit">提交报修</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2><span class="h2-left">我的报修</span><button class="ghost small" id="refreshMine" type="button">刷新</button></h2>
+        <table><thead><tr><th>ID</th><th>类别</th><th>宿舍</th><th>描述</th><th>状态</th><th>维修员</th><th>操作</th></tr></thead>
+          <tbody id="mineBody"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 维修员视图 -->
+    <section id="workerPanel" class="hidden panel">
+      <div class="card">
+        <h2><span class="h2-left">我的评分</span></h2>
+        <div class="stats">
+          <span><span class="lbl">平均分</span><b class="num" id="statAvg">-</b></span>
+          <span><span class="lbl">评价数</span><b class="num" id="statCount">-</b></span>
+        </div>
+      </div>
+      <div class="card">
+        <h2><span class="h2-left">待接池</span><button class="ghost small" id="refreshAvail" type="button">刷新</button></h2>
+        <table><thead><tr><th>ID</th><th>类别</th><th>宿舍</th><th>描述</th><th>提交时间</th><th>操作</th></tr></thead>
+          <tbody id="availBody"></tbody></table>
+      </div>
+      <div class="card">
+        <h2><span class="h2-left">我的任务</span><button class="ghost small" id="refreshTasks" type="button">刷新</button></h2>
+        <table><thead><tr><th>ID</th><th>类别</th><th>宿舍</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="tasksBody"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 管理员视图 -->
+    <section id="adminPanel" class="hidden panel">
+      <div class="card">
+        <h2><span class="h2-left">平台概览</span><button class="ghost small" id="refreshAdmin" type="button">刷新</button></h2>
+        <div class="stat-grid" id="adminStats"></div>
+      </div>
+      <div class="card">
+        <h2><span class="h2-left">工单管理</span>
+          <select id="fStatus" class="small-select" onchange="loadAdminOrders()">
+            <option value="">全部状态</option>
+            <option value="OPEN">待接单</option>
+            <option value="ASSIGNED">已接单</option>
+            <option value="IN_PROGRESS">维修中</option>
+            <option value="DONE">已完成</option>
+          </select>
+        </h2>
+        <table><thead><tr><th>ID</th><th>学生</th><th>类别</th><th>宿舍</th><th>描述</th><th>状态</th><th>负责人</th><th>提交时间</th></tr></thead>
+          <tbody id="adminOrdersBody"></tbody></table>
+      </div>
+      <div class="card">
+        <h2><span class="h2-left">账号管理</span><button class="ghost small" id="refreshUsers" type="button">刷新</button></h2>
+        <table><thead><tr><th>ID</th><th>用户名</th><th>显示名</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+          <tbody id="adminUsersBody"></tbody></table>
+      </div>
+    </section>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden"><div class="box" id="modalBox"></div></div>
+<div id="toast"></div>
+
+<script>
+const CATEGORY_LABEL = {ELECTRICAL:'电路', PLUMBING:'水管', AC:'空调', OTHER:'其他'};
+const STATUS_LABEL = {OPEN:'待接单', ASSIGNED:'已接单', IN_PROGRESS:'维修中', DONE:'已完成'};
+const ROLE_LABEL = {STUDENT:'学生', WORKER:'维修员', ADMIN:'管理员'};
+const state = {
+  token: null,
+  user: null
+};
+try {
+  const saved = JSON.parse(localStorage.getItem('auth') || 'null');
+  if (saved && saved.token) { state.token = saved.token; state.user = saved.user; }
+} catch (e) { /* ignore */ }
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(msg, type='ok'){
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  $('toast').appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+async function api(path, options = {}){
+  const headers = {...(options.body ? {'Content-Type':'application/json'} : {}), ...(options.headers||{})};
+  if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+  const res = await fetch(path, {...options, headers});
+  let body = null;
+  try { body = await res.json(); } catch (e) { /* 无 JSON 体 */ }
+  if (res.status === 401 && !path.startsWith('/api/auth/')) {
+    doLogoutLocal();
+    toast('登录已失效，请重新登录', 'err');
+    throw {status: 401, message: '登录已失效'};
+  }
+  if (!res.ok) {
+    const msg = body && (body.message || (body.fields && Object.values(body.fields).join('；'))) || ('HTTP ' + res.status);
+    throw {status: res.status, message: msg};
+  }
+  return body;
+}
+
+function badge(status){
+  return `<span class="badge st-${esc(status)}">${esc(STATUS_LABEL[status] || status)}</span>`;
+}
+function fmtTime(s){ return s ? esc(String(s).replace('T',' ').slice(0,19)) : '-'; }
+
+/* ---------- 登录 / 注册 / 切换账号 ---------- */
+function showAuth(){
+  $('authView').classList.remove('hidden');
+  $('appView').classList.add('hidden');
+  $('userBox').classList.add('hidden');
+}
+function doLogoutLocal(){
+  state.token = null; state.user = null;
+  localStorage.removeItem('auth');
+  showAuth();
+}
+async function enterApp(){
+  $('authView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  $('userBox').classList.remove('hidden');
+  const role = state.user.role;
+  $('userName').textContent = (state.user.displayName || state.user.username) + '（' + state.user.username + '）';
+  $('userBadge').textContent = ROLE_LABEL[role] || role;
+  $('userBadge').className = 'badge role-' + role;
+  $('studentPanel').classList.toggle('hidden', role !== 'STUDENT');
+  $('workerPanel').classList.toggle('hidden', role !== 'WORKER');
+  $('adminPanel').classList.toggle('hidden', role !== 'ADMIN');
+  loadBoard().catch(() => {});
+  if (role === 'STUDENT') { loadMine().catch(e => toast(e.message,'err')); }
+  else if (role === 'WORKER') { loadStats().catch(()=>{}); loadAvail().catch(e => toast(e.message,'err')); loadTasks().catch(e => toast(e.message,'err')); }
+  else if (role === 'ADMIN') { loadAdmin().catch(e => toast(e.message,'err')); }
+}
+function saveAuth(res){
+  state.token = res.token;
+  state.user = {userId: res.userId, username: res.username, role: res.role, displayName: res.displayName};
+  localStorage.setItem('auth', JSON.stringify({token: state.token, user: state.user}));
+}
+$('tabLogin').addEventListener('click', () => {
+  $('tabLogin').classList.add('active'); $('tabRegister').classList.remove('active');
+  $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden');
+});
+$('tabRegister').addEventListener('click', () => {
+  $('tabRegister').classList.add('active'); $('tabLogin').classList.remove('active');
+  $('registerForm').classList.remove('hidden'); $('loginForm').classList.add('hidden');
+});
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try{
+    const res = await api('/api/auth/login', {method:'POST', body: JSON.stringify({
+      username: $('liUser').value.trim(), password: $('liPass').value })});
+    saveAuth(res); toast('登录成功，欢迎 ' + (res.displayName || res.username)); enterApp();
+  }catch(e){ toast(e.message, 'err'); }
+});
+$('registerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try{
+    const res = await api('/api/auth/register', {method:'POST', body: JSON.stringify({
+      username: $('rgUser').value.trim(), password: $('rgPass').value,
+      role: $('rgRole').value, displayName: $('rgName').value.trim() || null })});
+    saveAuth(res); toast('注册成功并已登录'); enterApp();
+  }catch(e){ toast(e.message, 'err'); }
+});
+$('logoutBtn').addEventListener('click', async () => {
+  try { await api('/api/auth/logout', {method:'POST'}); } catch (e) { /* ignore */ }
+  doLogoutLocal();
+  toast('已退出，可登录其他账号', 'info');
+});
+
+/* ---------- 弹窗 ---------- */
+function openModal(html){
+  $('modalBox').innerHTML = `<button class="ghost small close" onclick="closeModal()">关闭</button>` + html;
+  $('modal').classList.remove('hidden');
+}
+function closeModal(){ $('modal').classList.add('hidden'); }
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+
+/* ---------- 历史时间线 ---------- */
+async function showHistory(id){
+  const events = await api(`/api/orders/${id}/history`);
+  const items = events.map(e => `
+    <div class="tl-item">
+      <div class="head">${esc(e.action)} <span class="muted">→ ${esc(STATUS_LABEL[e.status] || e.status)}</span></div>
+      <div class="meta">操作人 ${esc(e.actorId)} · ${fmtTime(e.createdAt)}${e.note ? ' · ' + esc(e.note) : ''}</div>
+    </div>`).join('');
+  openModal(`<h3>工单 #${esc(id)} 历史</h3><div class="timeline">${items || '<div class="empty">暂无事件</div>'}</div>`);
+}
+
+/* ---------- 详情 ---------- */
+async function showDetail(id){
+  const o = await api(`/api/orders/${id}`);
+  openModal(`<h3>工单 #${esc(o.id)} 详情</h3>
+    <div class="kv">
+      <span class="k">类别</span><span>${esc(CATEGORY_LABEL[o.category] || o.category)}</span>
+      <span class="k">宿舍号</span><span>${esc(o.room)}</span>
+      <span class="k">描述</span><span>${esc(o.description)}</span>
+      <span class="k">状态</span><span>${badge(o.status)}</span>
+      <span class="k">报修学生</span><span>${esc(o.studentId)}</span>
+      <span class="k">负责人</span><span>${o.workerId == null ? '暂无' : esc(o.workerId)}</span>
+      <span class="k">提交时间</span><span>${fmtTime(o.createdAt)}</span>
+      <span class="k">更新时间</span><span>${fmtTime(o.updatedAt)}</span>
+    </div>`);
+}
+
+/* ---------- 评价 ---------- */
+async function showReviewForm(id){
+  openModal(`<h3>评价工单 #${esc(id)}</h3>
+    <div class="grid-form">
+      <label>评分</label>
+      <select id="rvRating">
+        <option value="5">5 星 · 非常满意</option><option value="4">4 星 · 满意</option>
+        <option value="3">3 星 · 一般</option><option value="2">2 星 · 不满意</option><option value="1">1 星 · 很差</option>
+      </select>
+      <label>备注</label>
+      <textarea id="rvComment" maxlength="500" placeholder="选填，最多 500 字"></textarea>
+      <button type="button" onclick="submitReview(${id})">提交评价</button>
+    </div>`);
+}
+async function submitReview(id){
+  try{
+    await api(`/api/orders/${id}/review`, {method:'POST', body: JSON.stringify({
+      rating: Number($('rvRating').value), comment: $('rvComment').value || null })});
+    closeModal(); toast('评价成功'); loadMine(); loadBoard();
+  }catch(e){ toast(e.message, 'err'); }
+}
+async function showReview(id){
+  try{
+    const r = await api(`/api/orders/${id}/review`);
+    openModal(`<h3>工单 #${esc(id)} 的评价</h3>
+      <div class="kv">
+        <span class="k">评分</span><span class="stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)} <span class="muted">${esc(r.rating)}/5</span></span>
+        <span class="k">备注</span><span>${r.comment ? esc(r.comment) : '<span class="muted">无</span>'}</span>
+        <span class="k">评价人</span><span>${esc(r.studentId)}</span>
+        <span class="k">时间</span><span>${fmtTime(r.createdAt)}</span>
+      </div>`);
+  }catch(e){ toast(e.message, 'err'); }
+}
+
+/* ---------- 评分榜 ---------- */
+async function loadBoard(){
+  const list = await api('/api/workers');
+  $('boardBody').innerHTML = list.length ? list.map((w, i) => {
+    const full = Math.round(w.averageRating);
+    return `<tr>
+      <td>${i + 1}</td><td>${esc(w.workerId)}</td>
+      <td><span class="stars">${'★'.repeat(full)}${'☆'.repeat(5 - full)}</span>
+        <span class="muted">${w.reviewCount ? w.averageRating.toFixed(1) : '-'}</span></td>
+      <td>${esc(w.reviewCount)}</td></tr>`;
+  }).join('') : '<tr><td colspan="4" class="empty">暂无维修员账号</td></tr>';
+}
+
+/* ---------- 学生 ---------- */
+async function loadMine(){
+  const orders = await api('/api/orders/mine');
+  $('mineBody').innerHTML = orders.length ? orders.map(o => `
+    <tr>
+      <td>#${esc(o.id)}</td><td>${esc(CATEGORY_LABEL[o.category] || o.category)}</td>
+      <td>${esc(o.room)}</td><td title="${esc(o.description)}">${esc(o.description.length > 16 ? o.description.slice(0,16)+'…' : o.description)}</td>
+      <td>${badge(o.status)}</td><td>${o.workerId == null ? '-' : esc(o.workerId)}</td>
+      <td><div class="actions">
+        <button class="ghost small" onclick="showDetail(${Number(o.id)})">详情</button>
+        <button class="ghost small" onclick="showHistory(${Number(o.id)})">历史</button>
+        ${o.status === 'DONE'
+          ? `<button class="small" onclick="showReviewForm(${Number(o.id)})">评价</button>
+             <button class="ghost small" onclick="showReview(${Number(o.id)})">查看评价</button>`
+          : ''}
+      </div></td>
+    </tr>`).join('') : '<tr><td colspan="7" class="empty">还没有报修单，先提交一张吧</td></tr>';
+}
+
+$('createForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try{
+    const order = await api('/api/orders', {method:'POST', body: JSON.stringify({
+      category: $('category').value, room: $('room').value.trim(), description: $('description').value.trim()})});
+    toast(`提报成功，工单 #${order.id}（${STATUS_LABEL[order.status]}）`);
+    $('room').value = ''; $('description').value = '';
+    loadMine();
+  }catch(e){ toast(e.message, 'err'); }
+});
+$('refreshMine').addEventListener('click', () => loadMine().catch(e => toast(e.message,'err')));
+
+/* ---------- 维修员 ---------- */
+async function loadAvail(){
+  const orders = await api('/api/orders/available');
+  $('availBody').innerHTML = orders.length ? orders.map(o => `
+    <tr>
+      <td>#${esc(o.id)}</td><td>${esc(CATEGORY_LABEL[o.category] || o.category)}</td>
+      <td>${esc(o.room)}</td><td title="${esc(o.description)}">${esc(o.description)}</td>
+      <td>${fmtTime(o.createdAt)}</td>
+      <td><button class="small" onclick="claim(${Number(o.id)})">抢单</button></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="empty">待接池是空的</td></tr>';
+}
+async function loadTasks(){
+  const orders = await api('/api/orders/tasks');
+  $('tasksBody').innerHTML = orders.length ? orders.map(o => `
+    <tr>
+      <td>#${esc(o.id)}</td><td>${esc(CATEGORY_LABEL[o.category] || o.category)}</td>
+      <td>${esc(o.room)}</td><td>${badge(o.status)}</td>
+      <td><div class="actions">
+        <button class="ghost small" onclick="showDetail(${Number(o.id)})">详情</button>
+        <button class="ghost small" onclick="showHistory(${Number(o.id)})">历史</button>
+        ${o.status === 'ASSIGNED' ? `<button class="small" onclick="progress(${Number(o.id)},'start')">开工</button>` : ''}
+        ${o.status === 'IN_PROGRESS' ? `<button class="small" onclick="progress(${Number(o.id)},'finish')">完工</button>` : ''}
+      </div></td>
+    </tr>`).join('') : '<tr><td colspan="5" class="empty">暂无任务，去待接池抢一单吧</td></tr>';
+}
+async function loadStats(){
+  const s = await api(`/api/workers/${state.user.userId}/rating`);
+  $('statAvg').textContent = s.reviewCount ? s.averageRating.toFixed(1) : '-';
+  $('statCount').textContent = s.reviewCount;
+}
+async function claim(id){
+  if (!confirm(`确认抢工单 #${id}？`)) return;
+  try{
+    const o = await api(`/api/orders/${id}/claim`, {method:'POST'});
+    toast(`抢单成功：工单 #${o.id} 已归你负责`);
+    loadAvail(); loadTasks(); loadStats();
+  }catch(e){
+    toast(e.status === 409 ? '手慢了，这单已被其他人抢走' : e.message, 'err');
+    loadAvail();
+  }
+}
+function progress(id, action){
+  const isStart = action === 'start';
+  openModal(`<h3>${isStart ? '开工' : '完工'} · 工单 #${esc(id)}</h3>
+    <div class="grid-form">
+      <label>处理说明</label>
+      <textarea id="pgNote" maxlength="200" placeholder="${isStart ? '例如：已到场检查，定位漏点' : '例如：更换接头，试水正常'}"></textarea>
+      <button type="button" onclick="submitProgress(${id}, '${action}')">${isStart ? '确认开工' : '确认完工'}</button>
+    </div>`);
+}
+async function submitProgress(id, action){
+  const note = ($('pgNote').value || '').trim();
+  if (!note) { toast('请填写处理说明', 'err'); return; }
+  try{
+    const o = await api(`/api/orders/${id}/${action}`, {method:'POST', body: JSON.stringify({note})});
+    closeModal();
+    toast(`${action === 'start' ? '已开工' : '已完工'}：工单 #${o.id}（${STATUS_LABEL[o.status]}）`);
+    loadTasks(); loadStats();
+  }catch(e){ toast(e.message, 'err'); }
+}
+$('refreshAvail').addEventListener('click', () => loadAvail().catch(e => toast(e.message,'err')));
+$('refreshTasks').addEventListener('click', () => loadTasks().catch(e => toast(e.message,'err')));
+$('refreshBoard').addEventListener('click', () => loadBoard().catch(e => toast(e.message,'err')));
+
+/* ---------- 管理员 ---------- */
+async function loadAdmin(){
+  await Promise.all([loadAdminOverview(), loadAdminOrders(), loadAdminUsers()]);
+}
+async function loadAdminOverview(){
+  const o = await api('/api/admin/overview');
+  const items = [
+    ['工单总数', o.totalOrders], ['待接单', o.open], ['已接单', o.assigned],
+    ['维修中', o.inProgress], ['已完成', o.done],
+    ['平均评分', o.totalReviews ? o.averageRating.toFixed(1) : '-'],
+    ['账号总数', o.totalUsers], ['学生', o.students], ['维修员', o.workers], ['评价数', o.totalReviews]
+  ];
+  $('adminStats').innerHTML = items.map(([k, v]) =>
+    `<div class="stat-box"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
+}
+async function loadAdminOrders(){
+  const st = $('fStatus').value;
+  const list = await api('/api/admin/orders' + (st ? '?status=' + encodeURIComponent(st) : ''));
+  $('adminOrdersBody').innerHTML = list.length ? list.map(o => `
+    <tr>
+      <td>#${esc(o.id)}</td><td>${esc(o.studentId)}</td><td>${esc(CATEGORY_LABEL[o.category] || o.category)}</td>
+      <td>${esc(o.room)}</td><td title="${esc(o.description)}">${esc(o.description.length > 14 ? o.description.slice(0,14)+'…' : o.description)}</td>
+      <td>${badge(o.status)}</td><td>${o.workerId == null ? '-' : esc(o.workerId)}</td>
+      <td>${fmtTime(o.createdAt)}</td>
+    </tr>`).join('') : '<tr><td colspan="8" class="empty">没有符合条件的工单</td></tr>';
+}
+async function loadAdminUsers(){
+  const list = await api('/api/admin/users');
+  $('adminUsersBody').innerHTML = list.map(u => `
+    <tr>
+      <td>${esc(u.id)}</td><td>${esc(u.username)}</td><td>${esc(u.displayName)}</td>
+      <td><span class="badge role-${esc(u.role)}">${esc(ROLE_LABEL[u.role] || u.role)}</span></td>
+      <td>${u.enabled ? '<span class="badge st-DONE">正常</span>' : '<span class="badge st-ASSIGNED">已禁用</span>'}</td>
+      <td>${fmtTime(u.createdAt)}</td>
+      <td>${u.role === 'ADMIN' && u.id === state.user.userId ? '<span class="muted">当前账号</span>' :
+           `<button class="${u.enabled ? 'ghost' : ''} small" onclick="toggleUser(${Number(u.id)}, ${u.enabled})">${u.enabled ? '禁用' : '启用'}</button>`}</td>
+    </tr>`).join('');
+}
+async function toggleUser(id, currentlyEnabled){
+  if (!confirm(currentlyEnabled ? `确认禁用账号 #${id}？禁用后该账号无法登录` : `确认启用账号 #${id}？`)) return;
+  try{
+    await api(`/api/admin/users/${id}/status`, {method:'POST', body: JSON.stringify({enabled: !currentlyEnabled})});
+    toast(currentlyEnabled ? '已禁用该账号' : '已启用该账号');
+    loadAdminUsers();
+  }catch(e){ toast(e.message, 'err'); }
+}
+$('refreshAdmin').addEventListener('click', () => loadAdmin().catch(e => toast(e.message,'err')));
+$('refreshUsers').addEventListener('click', () => loadAdminUsers().catch(e => toast(e.message,'err')));
+
+/* ---------- 启动 ---------- */
+(async () => {
+  if (state.token && state.user) {
+    try { await api('/api/auth/me'); } catch (e) { return; } // 失效则已回到登录页
+    enterApp();
+  } else {
+    showAuth();
+  }
+})();
+</script>
+</body>
+</html>

@@ -2,57 +2,44 @@ package com.example.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.example.security.AuthService;
 import com.example.dto.CreateOrderRequest;
+import com.example.dto.CreateReviewRequest;
+import com.example.dto.WorkerRating;
 import com.example.entity.OrderEvent;
+import com.example.entity.OrderReview;
 import com.example.entity.WorkOrder;
 import com.example.mapper.OrderEventMapper;
 import com.example.mapper.OrderMapper;
-import com.example.security.DemoIdentity;
+import com.example.mapper.OrderReviewMapper;
+import java.util.Comparator;
 import java.util.List;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import static com.example.entity.WorkOrder.Status.*;
-import static com.example.security.DemoIdentity.Role.*;
+import static com.example.security.AuthService.Role.*;
 import static org.springframework.http.HttpStatus.*;
 
-// 调用关系：OrderController → OrderService → OrderMapper / OrderEventMapper → MySQL(work_order / order_event)
-//
-// 状态机（每次成功操作都会在同一个事务里更新 work_order 并追加一条 order_event）：
-//   提交：新工单 → OPEN           （学生，CREATE，说明“提交报修”）
-//   抢单：OPEN → ASSIGNED         （维修员，CLAIM，说明“维修员 + 编号”）
-//   开工：ASSIGNED → IN_PROGRESS  （当前负责人，START，说明为请求里的 note）
-//   完工：IN_PROGRESS → DONE      （当前负责人，FINISH，说明为请求里的 note）
-//
-// 并发与事务说明（对应实验提交要求）：
-// 1. 抢单和进度更新都用 UpdateWrapper 把“要匹配的条件”和“要更新的值”拼成同一条 UPDATE：
-//      抢单：WHERE id = ? AND status = 'OPEN' SET status='ASSIGNED', worker_id=?, updated_at=CURRENT_TIMESTAMP()
-//      开工：WHERE id = ? AND worker_id = ? AND status = 'ASSIGNED' SET status='IN_PROGRESS', ...
-//      完工：WHERE id = ? AND worker_id = ? AND status = 'IN_PROGRESS' SET status='DONE', ...
-//    检查状态、抢占修改在数据库的一次原子更新里完成，而不是“先查状态再无条件改”，避免两个请求之间被插入修改。
-// 2. 两名维修员同时抢同一张 OPEN 工单时，InnoDB 对同一行的 UPDATE 会加行锁并串行执行：
-//    第一条 SQL 满足条件，影响行数 rows = 1，成功把 status 改为 ASSIGNED；第二条 SQL 拿到锁执行时
-//    status 已是 ASSIGNED，不再满足 status='OPEN'，影响行数 rows = 0，Service 据此抛出 409，数据库只产生一个胜者。
-// 3. claim / progress 方法标注 @Transactional：先改 work_order，再 log(...) 写 order_event，两次写入共享同一事务。
-//    如果条件更新失败（rows != 1），在写事件之前就抛异常，不会追加历史；
-//    如果更新成功但事件插入失败，异常未被吞掉，Spring 回滚整个事务，work_order 恢复到原状态，也不会留下孤立历史。
-// 4. “失败不追加历史”：所有失败路径（403 角色/归属不符、404 不存在、409 状态已变化、400 参数校验）
-//    都在 log(...) 之前抛出，因此 order_event 不会有新增记录。
+// 业务层：上接 OrderController，下接 OrderMapper；学生编号只来自身份对象，不接受客户端传入。
 @Service
 public class OrderService {
     private final OrderMapper mapper;
     private final OrderEventMapper eventMapper;
-    private final DemoIdentity identity;
+    private final OrderReviewMapper reviewMapper;
+    private final AuthService identity;
 
-    // 构造方法注入 OrderEventMapper，成员命名为 eventMapper（实验二任务 2）
-    public OrderService(OrderMapper mapper, OrderEventMapper eventMapper, DemoIdentity identity) {
+    public OrderService(OrderMapper mapper, OrderEventMapper eventMapper,
+                        OrderReviewMapper reviewMapper, AuthService identity) {
         this.mapper = mapper;
         this.eventMapper = eventMapper;
+        this.reviewMapper = reviewMapper;
         this.identity = identity;
     }
 
     @Transactional
-    public WorkOrder create(DemoIdentity.Actor actor, CreateOrderRequest input) {
+    public WorkOrder create(AuthService.Actor actor, CreateOrderRequest input) {
         identity.require(actor, STUDENT);
         WorkOrder order = new WorkOrder();
         order.studentId = actor.id();
@@ -60,41 +47,40 @@ public class OrderService {
         order.room = input.room().strip();
         order.description = input.description().strip();
         mapper.insert(order);
-        // 插入工单取得自增 ID 后，在同一个事务里追加 CREATE 事件
-        log(order.id, actor.id(), "CREATE", OPEN, "提交报修");
+        log(order.id, actor.id(), "CREATE", WorkOrder.Status.OPEN, "提交报修");
         return find(order.id);
     }
 
-    public List<WorkOrder> mine(DemoIdentity.Actor actor) {
+    public List<WorkOrder> mine(AuthService.Actor actor) {
         identity.require(actor, STUDENT);
         return mapper.selectList(new QueryWrapper<WorkOrder>()
             .eq("student_id", actor.id())
             .orderByDesc("id"));
     }
 
-    // 待接池：只允许维修员查看，仅查询状态为 OPEN 的工单，按工单 id 升序排列
-    public List<WorkOrder> available(DemoIdentity.Actor actor) {
+    // 待接池：只查 OPEN，先到先抢按 id 升序。
+    public List<WorkOrder> available(AuthService.Actor actor) {
         identity.require(actor, WORKER);
         return mapper.selectList(new QueryWrapper<WorkOrder>()
             .eq("status", OPEN)
             .orderByAsc("id"));
     }
 
-    // 本人任务：只允许维修员查看，按当前身份编号筛选 worker_id，按工单 id 降序排列
-    public List<WorkOrder> tasks(DemoIdentity.Actor actor) {
+    // 本人任务：按负责人过滤，id 降序。
+    public List<WorkOrder> tasks(AuthService.Actor actor) {
         identity.require(actor, WORKER);
         return mapper.selectList(new QueryWrapper<WorkOrder>()
             .eq("worker_id", actor.id())
             .orderByDesc("id"));
     }
 
-    // 抢单：@Transactional 把“条件更新 work_order”和“追加 CLAIM 历史”放进同一个事务
+    // 抢单：UPDATE 时同时校验 id 与原状态，只有一条能成功，其余返回 409。
+    // 并发唯一胜者 = WHERE id=? AND status='OPEN' 的条件更新；
+    // 事务边界：@Transactional 内完成"条件更新 + CLAIM 事件"，失败抛异常则整体回滚、不追加历史。
     @Transactional
-    public WorkOrder claim(DemoIdentity.Actor actor, long id) {
+    public WorkOrder claim(AuthService.Actor actor, long id) {
         identity.require(actor, WORKER);
-        find(id); // 工单不存在时在这里直接返回 404
-        // 关键：UpdateWrapper 把 id 与“原状态必须是 OPEN”作为同一 WHERE 条件，
-        // 只有仍处于 OPEN 的工单才会被改成 ASSIGNED，并写入当前维修员编号。
+        find(id);
         int rows = mapper.update(null, new UpdateWrapper<WorkOrder>()
             .eq("id", id)
             .eq("status", OPEN)
@@ -102,27 +88,40 @@ public class OrderService {
             .set("worker_id", actor.id())
             .setSql("updated_at = CURRENT_TIMESTAMP"));
         if (rows != 1) {
-            // 没有匹配到 OPEN 工单（已被别人抢先或被撤销）：409，不写 CLAIM 历史
             throw new ResponseStatusException(CONFLICT, "工单状态已变化");
         }
         log(id, actor.id(), "CLAIM", ASSIGNED, "维修员 " + actor.id());
         return find(id);
     }
 
-    // 开工/完工共用进度更新方法：
-    //   to = IN_PROGRESS 时要求原状态 ASSIGNED，记录 START；
-    //   to = DONE 时要求原状态 IN_PROGRESS，记录 FINISH。
-    // @Transactional 保证 work_order 更新和 order_event 插入同时成功或同时回滚。
+    // 维修员评分榜：所有维修员的平均分与评价数，按平均分降序（无评价排后面）。
+    public List<WorkerRating> workerBoard() {
+        return identity.workers().stream()
+            .map(w -> workerRating(w.id()))
+            .sorted(Comparator.comparingDouble(WorkerRating::averageRating).reversed()
+                .thenComparingLong(WorkerRating::workerId))
+            .toList();
+    }
+
+    public WorkOrder start(AuthService.Actor actor, long id, String note) {
+        return progress(actor, id, IN_PROGRESS, note);
+    }
+
+    public WorkOrder finish(AuthService.Actor actor, long id, String note) {
+        return progress(actor, id, DONE, note);
+    }
+
+    // 开工/完工共用：校验负责人归属，按目标状态推导原状态做条件更新，成功后记事件。
+    // 条件 = WHERE id=? AND worker_id=? AND status=<原状态>，状态机约束由数据库条件兜底；
+    // 事务边界：@Transactional 内完成"条件更新 + START/FINISH 事件"，rows=0（409）时不写历史。
     @Transactional
-    public WorkOrder progress(DemoIdentity.Actor actor, long id, WorkOrder.Status to, String note) {
+    public WorkOrder progress(AuthService.Actor actor, long id, WorkOrder.Status to, String note) {
         identity.require(actor, WORKER);
-        WorkOrder order = find(id); // 不存在 → 404
-        // 只有当前负责人才能更新进度：未分配或负责人不是自己 → 403，不写历史
-        if (order.workerId == null || order.workerId.longValue() != actor.id()) {
+        WorkOrder order = find(id);
+        if (order.workerId == null || order.workerId != actor.id()) {
             throw new ResponseStatusException(FORBIDDEN, "只能更新本人负责的工单");
         }
         WorkOrder.Status from = to == IN_PROGRESS ? ASSIGNED : IN_PROGRESS;
-        // 条件更新同时限制 id、负责人、原状态，防止越权或跳过中间状态
         int rows = mapper.update(null, new UpdateWrapper<WorkOrder>()
             .eq("id", id)
             .eq("worker_id", actor.id())
@@ -130,30 +129,103 @@ public class OrderService {
             .set("status", to)
             .setSql("updated_at = CURRENT_TIMESTAMP"));
         if (rows != 1) {
-            // 状态不符合流转顺序（如 ASSIGNED 直接完工、已完成再次完工）→ 409，不写历史
             throw new ResponseStatusException(CONFLICT, "工单状态已变化");
         }
         log(id, actor.id(), to == IN_PROGRESS ? "START" : "FINISH", to, note);
         return find(id);
     }
 
-    // 历史查询：只允许报修学生本人或当前负责人查看；按事件 id 升序返回
-    public List<OrderEvent> history(DemoIdentity.Actor actor, long id) {
-        WorkOrder order = find(id); // 不存在 → 404
-        boolean allowed = switch (actor.role()) {
-            case STUDENT -> order.studentId == actor.id();
-            case WORKER -> order.workerId != null && order.workerId == actor.id();
-            case ADMIN -> false;
-        };
-        if (!allowed) throw new ResponseStatusException(FORBIDDEN, "无权查看该工单的记录");
+    // 历史查询：报修学生本人或当前负责人可查，按事件 id 升序。
+    public List<OrderEvent> history(AuthService.Actor actor, long id) {
+        WorkOrder order = find(id);
+        requireParticipant(order, actor, "无权查看该工单历史");
         return eventMapper.selectList(new QueryWrapper<OrderEvent>()
             .eq("order_id", id)
             .orderByAsc("id"));
     }
 
-    // 统一记录历史：四种业务操作都复用此方法，向 order_event 插入一条事件。
-    // 注意：调用本方法前业务条件必须已经校验/更新成功；本方法只负责追加事件。
-    private void log(long orderId, long actorId, String action, WorkOrder.Status status, String note) {
+    // 工单详情：报修学生本人或当前负责人可查。
+    public WorkOrder detail(AuthService.Actor actor, long id) {
+        WorkOrder order = find(id);
+        requireParticipant(order, actor, "无权查看该工单");
+        return order;
+    }
+
+    // 评价：仅报修学生本人、仅 DONE 状态、每单只能一次（唯一索引兜底并发）。
+    @Transactional
+    public OrderReview review(AuthService.Actor actor, long id, CreateReviewRequest input) {
+        identity.require(actor, STUDENT);
+        WorkOrder order = find(id);
+        if (order.studentId != actor.id()) {
+            throw new ResponseStatusException(FORBIDDEN, "只能评价本人的工单");
+        }
+        if (order.status != DONE) {
+            throw new ResponseStatusException(CONFLICT, "工单尚未完成，不能评价");
+        }
+        OrderReview review = new OrderReview();
+        review.orderId = id;
+        review.studentId = actor.id();
+        review.rating = input.rating();
+        review.comment = input.comment() == null ? null : input.comment().strip();
+        try {
+            reviewMapper.insert(review);
+        } catch (DuplicateKeyException e) {
+            throw new ResponseStatusException(CONFLICT, "该工单已评价");
+        }
+        log(id, actor.id(), "REVIEW", DONE, "评分 " + input.rating() + " 星");
+        return reviewMapper.selectById(review.id);
+    }
+
+    // 查看评价：报修学生本人或当前负责人可查。
+    public OrderReview reviewOf(AuthService.Actor actor, long id) {
+        WorkOrder order = find(id);
+        requireParticipant(order, actor, "无权查看该工单评价");
+        OrderReview review = reviewMapper.selectOne(new QueryWrapper<OrderReview>().eq("order_id", id));
+        if (review == null) {
+            throw new ResponseStatusException(NOT_FOUND, "该工单还没有评价");
+        }
+        return review;
+    }
+
+    // 评分统计：先取该维修员的工单 id，再取这些工单的评价，求平均分与数量。
+    public WorkerRating workerRating(long workerId) {
+        List<Object> idObjs = mapper.selectObjs(new QueryWrapper<WorkOrder>()
+            .select("id")
+            .eq("worker_id", workerId));
+        if (idObjs.isEmpty()) {
+            return new WorkerRating(workerId, 0, 0.0);
+        }
+        List<Long> ids = idObjs.stream().map(o -> ((Number) o).longValue()).toList();
+        List<OrderReview> reviews = reviewMapper.selectList(new QueryWrapper<OrderReview>()
+            .in("order_id", ids));
+        if (reviews.isEmpty()) {
+            return new WorkerRating(workerId, 0, 0.0);
+        }
+        double avg = reviews.stream().mapToInt(r -> r.rating).average().orElse(0);
+        return new WorkerRating(workerId, reviews.size(), Math.round(avg * 10) / 10.0);
+    }
+
+    // 学生本人或当前负责人可访问该工单（详情/历史/评价共用）。
+    private void requireParticipant(WorkOrder order, AuthService.Actor actor, String message) {
+        boolean allowed = switch (actor.role()) {
+            case STUDENT -> order.studentId == actor.id();
+            case WORKER -> order.workerId != null && order.workerId == actor.id();
+            case ADMIN -> true;
+        };
+        if (!allowed) {
+            throw new ResponseStatusException(FORBIDDEN, message);
+        }
+    }
+
+    private WorkOrder find(long id) {
+        WorkOrder order = mapper.selectById(id);
+        if (order == null) throw new ResponseStatusException(NOT_FOUND, "工单不存在");
+        return order;
+    }
+
+    // 统一记录历史：事件编号与时间由数据库生成，四类业务操作共用。
+    private void log(long orderId, long actorId, String action,
+                     WorkOrder.Status status, String note) {
         OrderEvent event = new OrderEvent();
         event.orderId = orderId;
         event.actorId = actorId;
@@ -161,12 +233,6 @@ public class OrderService {
         event.status = status;
         event.note = note;
         eventMapper.insert(event);
-    }
-
-    private WorkOrder find(long id) {
-        WorkOrder order = mapper.selectById(id);
-        if (order == null) throw new ResponseStatusException(NOT_FOUND, "工单不存在");
-        return order;
     }
 
 }

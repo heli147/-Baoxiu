@@ -1,0 +1,156 @@
+package com.example.security;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.example.dto.AdminUserView;
+import com.example.dto.AuthResponse;
+import com.example.dto.LoginRequest;
+import com.example.dto.RegisterRequest;
+import com.example.entity.AppUser;
+import com.example.entity.UserSession;
+import com.example.mapper.AppUserMapper;
+import com.example.mapper.UserSessionMapper;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import static org.springframework.http.HttpStatus.*;
+
+// 账号体系：注册 / 登录（发令牌）/ 退出；请求头 Authorization: Bearer <token> 解析当前用户。
+@Service
+public class AuthService {
+    public enum Role { STUDENT, WORKER, ADMIN }
+    public record Actor(long id, Role role, String name) {}
+
+    private final AppUserMapper userMapper;
+    private final UserSessionMapper sessionMapper;
+
+    public AuthService(AppUserMapper userMapper, UserSessionMapper sessionMapper) {
+        this.userMapper = userMapper;
+        this.sessionMapper = sessionMapper;
+    }
+
+    public AuthResponse register(RegisterRequest input) {
+        if (input.role() == Role.ADMIN) {
+            throw new ResponseStatusException(BAD_REQUEST, "管理员账号由系统预置，不能注册");
+        }
+        AppUser user = new AppUser();
+        user.username = input.username().strip();
+        user.passwordHash = hash(user.username, input.password());
+        user.role = input.role().name();
+        user.displayName = (input.displayName() == null || input.displayName().isBlank())
+            ? user.username : input.displayName().strip();
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            throw new ResponseStatusException(CONFLICT, "用户名已被注册");
+        }
+        return openSession(user);
+    }
+
+    public AuthResponse login(LoginRequest input) {
+        AppUser user = userMapper.selectOne(new QueryWrapper<AppUser>().eq("username", input.username().strip()));
+        if (user == null || !hash(user.username, input.password()).equals(user.passwordHash)) {
+            throw new ResponseStatusException(UNAUTHORIZED, "用户名或密码错误");
+        }
+        if (!Boolean.TRUE.equals(user.enabled)) {
+            throw new ResponseStatusException(FORBIDDEN, "账号已被管理员禁用");
+        }
+        return openSession(user);
+    }
+
+    public void logout(String header) {
+        String token = stripBearer(header);
+        if (token != null && !token.isBlank()) {
+            sessionMapper.deleteById(token);
+        }
+    }
+
+    // 解析请求头得到当前登录用户；无效或已退出 → 401。
+    public Actor resolve(String header) {
+        String token = stripBearer(header);
+        if (token == null || token.isBlank()) {
+            throw new ResponseStatusException(UNAUTHORIZED, "请先登录");
+        }
+        UserSession session = sessionMapper.selectById(token);
+        if (session == null) {
+            throw new ResponseStatusException(UNAUTHORIZED, "登录已失效，请重新登录");
+        }
+        AppUser user = userMapper.selectById(session.userId);
+        if (user == null) {
+            throw new ResponseStatusException(UNAUTHORIZED, "账号不存在");
+        }
+        if (!Boolean.TRUE.equals(user.enabled)) {
+            throw new ResponseStatusException(FORBIDDEN, "账号已被管理员禁用");
+        }
+        return new Actor(user.id, Role.valueOf(user.role), user.displayName);
+    }
+
+    public void require(Actor actor, Role role) {
+        if (actor.role() != role) throw new ResponseStatusException(FORBIDDEN, "当前角色无此操作权限");
+    }
+
+    // 全部维修员账号，按编号升序（用于评分榜）。
+    public List<Actor> workers() {
+        return userMapper.selectList(new QueryWrapper<AppUser>().eq("role", "WORKER")).stream()
+            .map(u -> new Actor(u.id, Role.WORKER, u.displayName))
+            .sorted(Comparator.comparingLong(Actor::id))
+            .toList();
+    }
+
+    // 管理员：账号列表（不含密码哈希）。
+    public List<AdminUserView> listUsers(Actor actor) {
+        require(actor, Role.ADMIN);
+        return userMapper.selectList(new QueryWrapper<AppUser>().orderByAsc("id")).stream()
+            .map(u -> new AdminUserView(u.id, u.username, u.role, u.displayName,
+                Boolean.TRUE.equals(u.enabled), u.createdAt))
+            .toList();
+    }
+
+    // 管理员：启用/禁用账号；不能禁用自己。
+    public AdminUserView setEnabled(Actor actor, long userId, boolean enabled) {
+        require(actor, Role.ADMIN);
+        if (actor.id() == userId && !enabled) {
+            throw new ResponseStatusException(BAD_REQUEST, "不能禁用当前登录的管理员自己");
+        }
+        AppUser user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new ResponseStatusException(NOT_FOUND, "账号不存在");
+        }
+        userMapper.update(null, new UpdateWrapper<AppUser>()
+            .eq("id", userId)
+            .set("enabled", enabled ? 1 : 0));
+        user.enabled = enabled;
+        return new AdminUserView(user.id, user.username, user.role, user.displayName, enabled, user.createdAt);
+    }
+
+    private AuthResponse openSession(AppUser user) {
+        UserSession session = new UserSession();
+        session.token = UUID.randomUUID().toString();
+        session.userId = user.id;
+        sessionMapper.insert(session);
+        return new AuthResponse(session.token, user.id, user.username, user.role, user.displayName);
+    }
+
+    private static String stripBearer(String header) {
+        if (header == null) return null;
+        String t = header.trim();
+        if (t.regionMatches(true, 0, "Bearer ", 0, 7)) t = t.substring(7).trim();
+        return t;
+    }
+
+    private static String hash(String username, String password) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest((username + ":" + password).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}
