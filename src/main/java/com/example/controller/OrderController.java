@@ -1,8 +1,11 @@
 package com.example.controller;
 
+import com.example.dto.CreateCommentRequest;
 import com.example.dto.CreateOrderRequest;
 import com.example.dto.CreateReviewRequest;
+import com.example.dto.OrderCommentView;
 import com.example.dto.ProgressRequest;
+import com.example.dto.ReopenRequest;
 import com.example.entity.OrderEvent;
 import com.example.entity.OrderImage;
 import com.example.entity.OrderReview;
@@ -128,7 +131,7 @@ public class OrderController {
     @Tag(name = "学生报修")
     @PostMapping("/{id}/images")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "报修学生上传工单现场照片（image/*，≤5MB）")
+    @Operation(summary = "上传工单现场照片（报修学生或负责维修员，image/*，≤5MB）")
     OrderImage uploadImage(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
                            @PathVariable("id") long id,
                            @RequestParam("file") MultipartFile file) {
@@ -157,6 +160,33 @@ public class OrderController {
     WorkOrder remind(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
                      @PathVariable("id") long id) {
         return service.remind(auth.resolve(token), id);
+    }
+
+    @Tag(name = "学生报修")
+    @PostMapping("/{id}/reopen")
+    @Operation(summary = "学生申请返修（已完成且未评价的工单，状态回到维修中）")
+    WorkOrder reopen(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                     @PathVariable("id") long id,
+                     @Valid @RequestBody(required = false) ReopenRequest input) {
+        return service.reopen(auth.resolve(token), id, input == null ? null : input.note());
+    }
+
+    @Tag(name = "工单通用")
+    @PostMapping("/{id}/comments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "工单留言（报修学生 / 当前负责人 / 管理员）")
+    OrderCommentView addComment(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                                @PathVariable("id") long id,
+                                @Valid @RequestBody CreateCommentRequest input) {
+        return service.addComment(auth.resolve(token), id, input);
+    }
+
+    @Tag(name = "工单通用")
+    @GetMapping("/{id}/comments")
+    @Operation(summary = "查看工单留言列表（报修学生 / 当前负责人 / 管理员）")
+    List<OrderCommentView> comments(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                                    @PathVariable("id") long id) {
+        return service.comments(auth.resolve(token), id);
     }
 
 }

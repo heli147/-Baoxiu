@@ -3,822 +3,359 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>宿舍报修系统 · 演示</title>
-<style>
-  :root{
-    --bg:#f6f8fc; --bg-glow1:rgba(56,110,255,.08); --bg-glow2:rgba(124,58,237,.07);
-    --surface:#ffffff; --surface-2:#f1f4fa; --line:rgba(15,23,42,.10);
-    --ink:#1d2637; --muted:#5c6b82;
-    --primary:#4f7cff; --primary-2:#7c5cff; --success:#22c55e; --warning:#f59e0b;
-    --violet:#7c5cff; --danger:#ef4444; --radius:14px;
-  }
-  *{box-sizing:border-box}
-  html,body{min-height:100%}
-  body{
-    margin:0; color:var(--ink);
-    font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
-    background:
-      radial-gradient(900px 420px at 12% -10%, var(--bg-glow1), transparent 60%),
-      radial-gradient(800px 380px at 88% -12%, var(--bg-glow2), transparent 55%),
-      var(--bg);
-    background-attachment:fixed;
-  }
-  ::-webkit-scrollbar{width:10px;height:10px}
-  ::-webkit-scrollbar-thumb{background:#c6cfe2;border-radius:8px}
-  ::-webkit-scrollbar-track{background:transparent}
-
-  header{
-    position:sticky; top:0; z-index:10;
-    display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
-    padding:14px 30px; background:rgba(255,255,255,.82); backdrop-filter:blur(12px);
-    border-bottom:1px solid var(--line);
-  }
-  .brand{display:flex;align-items:center;gap:12px}
-  .logo{width:34px;height:34px;border-radius:10px;flex:none;
-    background:linear-gradient(135deg,var(--primary),var(--primary-2));
-    box-shadow:0 6px 18px rgba(79,124,255,.35);position:relative}
-  .logo::after{content:"";position:absolute;inset:9px;border-radius:6px;
-    border:2px solid rgba(255,255,255,.85);border-bottom-color:transparent;transform:rotate(45deg)}
-  header h1{font-size:17px;margin:0;letter-spacing:.3px}
-  header .sub{color:var(--muted);font-size:12px;margin-left:2px}
-  .userbox{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--ink)}
-
-  select,input,textarea{
-    font:inherit;color:var(--ink);background:var(--surface-2);
-    border:1px solid var(--line);border-radius:9px;padding:8px 11px;outline:none;transition:.15s;
-  }
-  select:focus,input:focus,textarea:focus{
-    border-color:var(--primary);box-shadow:0 0 0 3px rgba(79,124,255,.18)}
-  input::placeholder,textarea::placeholder{color:#98a4b8}
-  main{max-width:1100px;margin:26px auto 60px;padding:0 22px;display:grid;gap:18px}
-
-  .card{
-    background:linear-gradient(180deg, rgba(255,255,255,.02), transparent 38%), var(--surface);
-    border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px;
-    box-shadow:0 10px 30px rgba(15,23,42,.08);
-  }
-  .card h2{display:flex;align-items:center;justify-content:space-between;gap:10px;
-    font-size:14.5px;margin:0 0 16px;letter-spacing:.3px}
-  .card h2::before{content:"";width:4px;height:16px;border-radius:3px;margin-right:10px;
-    background:linear-gradient(180deg,var(--primary),var(--primary-2));flex:none}
-  .card h2 .h2-left{display:flex;align-items:center;margin-right:auto}
-
-  .grid-form{display:grid;grid-template-columns:120px 1fr;gap:12px 16px;align-items:center;font-size:13.5px}
-  .grid-form label{color:var(--muted)}
-  .grid-form textarea{grid-column:2;min-height:70px;resize:vertical}
-  .grid-form button{grid-column:2;justify-self:start}
-
-  button{font:inherit;border:none;border-radius:9px;padding:8px 18px;cursor:pointer;color:#fff;
-    background:linear-gradient(135deg,var(--primary),var(--primary-2));
-    box-shadow:0 6px 16px rgba(79,124,255,.28);transition:.18s;font-size:13.5px}
-  button:hover{filter:brightness(1.08);transform:translateY(-1px)}
-  button:active{transform:none}
-  button.ghost{background:rgba(15,23,42,.05);color:var(--ink);box-shadow:none;border:1px solid var(--line)}
-  button.ghost:hover{background:rgba(15,23,42,.10)}
-  button.small{padding:5px 12px;font-size:12px;border-radius:7px}
-  button.tab.active{background:linear-gradient(135deg,var(--primary),var(--primary-2));color:#fff;border-color:transparent;box-shadow:0 6px 16px rgba(79,124,255,.28)}
-
-  table{width:100%;border-collapse:collapse;font-size:13.5px}
-  th{color:var(--muted);font-weight:500;text-align:left;padding:9px 10px;
-    border-bottom:1px solid var(--line);white-space:nowrap;font-size:12.5px;letter-spacing:.3px}
-  td{padding:11px 10px;border-bottom:1px solid rgba(15,23,42,.06);vertical-align:middle}
-  tbody tr{transition:background .12s}
-  tbody tr:hover{background:rgba(79,124,255,.06)}
-  tr:last-child td{border-bottom:none}
-
-  .badge{display:inline-block;padding:2.5px 11px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:.2px}
-  .st-OPEN{background:rgba(79,124,255,.14);color:#2b5cd9}
-  .st-ASSIGNED{background:rgba(124,92,255,.14);color:#6d47d6}
-  .st-IN_PROGRESS{background:rgba(245,158,11,.16);color:#b06008}
-  .st-DONE{background:rgba(34,197,94,.14);color:#15803d}
-  .st-CANCELLED{background:rgba(100,116,139,.14);color:#5b6b82}
-  .role-STUDENT{background:rgba(79,124,255,.14);color:#2b5cd9}
-  .role-WORKER{background:rgba(249,115,22,.14);color:#c2410c}
-  .role-ADMIN{background:rgba(239,68,68,.14);color:#d92d2d}
-
-  .hidden{display:none!important}
-  .panel{display:grid;gap:18px}
-  .empty{color:var(--muted);text-align:center;padding:22px 0;font-size:13px}
-  .muted{color:var(--muted);font-size:12px}
-  .stats{display:flex;gap:34px;align-items:baseline}
-  .stats .num{font-size:30px;font-weight:700;
-    background:linear-gradient(135deg,#2b5cd9,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent}
-  .stats .lbl{color:var(--muted);font-size:12px;margin-right:6px}
-  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px}
-  .stat-box{background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px 14px}
-  .stat-box .k{color:var(--muted);font-size:12px}
-  .stat-box .v{font-size:22px;font-weight:700;margin-top:4px}
-  .small-select{padding:5px 10px;font-size:12.5px;border-radius:7px}
-  .skill-checks{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}
-  .skill-checks label{display:flex;align-items:center;gap:5px;color:var(--ink);cursor:pointer}
-  .skill-checks input{accent-color:var(--primary);width:15px;height:15px}
-  .actions{display:flex;gap:6px;flex-wrap:wrap}
-  .bell{position:relative}
-  .bell .count{position:absolute;top:-7px;right:-8px;background:var(--danger);color:#fff;
-    border-radius:999px;font-size:10.5px;padding:1px 6px;font-weight:700}
-  .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-  .thumbs img{width:88px;height:88px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:pointer}
-  .ntf-item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
-  .ntf-item:last-child{border-bottom:none}
-  .ntf-dot{width:8px;height:8px;border-radius:50%;background:var(--primary);flex:none;margin-top:6px}
-  .ntf-dot.read{background:transparent;border:1px solid var(--line)}
-  .ntf-item .meta{color:var(--muted);font-size:12px;margin-top:3px}
-
-  /* 登录/注册 */
-  .auth-wrap{display:flex;justify-content:center;align-items:center;padding:6vh 22px 60px}
-  .auth-card{width:100%;max-width:560px;padding:38px 42px}
-  .auth-card h2{justify-content:center;font-size:20px;margin-bottom:24px}
-  .auth-card h2::before{display:none}
-  .auth-card .grid-form{font-size:15px;grid-template-columns:88px 1fr;gap:18px 20px}
-  .auth-card input,.auth-card select{padding:12px 14px;font-size:15px}
-  .auth-card .grid-form button{justify-self:stretch;padding:12px 0;font-size:15px}
-  .auth-card .skill-checks{font-size:14px}
-  .tabs{display:flex;gap:10px;margin-bottom:18px}
-  .tabs .tab{flex:1}
-  .auth-hint{color:var(--muted);font-size:13px;line-height:1.8;margin-top:18px}
-
-  /* modal */
-  .modal{position:fixed;inset:0;background:rgba(5,8,15,.66);backdrop-filter:blur(4px);
-    display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
-  .modal .box{background:var(--surface);border:1px solid var(--line);border-radius:16px;
-    max-width:580px;width:100%;max-height:80vh;overflow:auto;padding:24px 26px;
-    box-shadow:0 30px 80px rgba(0,0,0,.55)}
-  .modal h3{margin:0 0 16px;font-size:16px;letter-spacing:.3px}
-  .modal .close{float:right}
-
-  .timeline{position:relative;margin:8px 0 0;padding-left:24px}
-  .timeline::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;
-    background:linear-gradient(180deg,var(--primary),var(--primary-2),transparent)}
-  .tl-item{position:relative;padding:0 0 18px 14px}
-  .tl-item::before{content:"";position:absolute;left:-22px;top:4px;width:11px;height:11px;border-radius:50%;
-    background:linear-gradient(135deg,var(--primary),var(--primary-2));
-    box-shadow:0 0 0 3px rgba(79,124,255,.18)}
-  .tl-item .head{font-weight:600;font-size:13.5px}
-  .tl-item .meta{color:var(--muted);font-size:12px;margin-top:3px}
-
-  .kv{display:grid;grid-template-columns:104px 1fr;gap:10px 16px;font-size:14px}
-  .kv .k{color:var(--muted)}
-  .stars{font-size:20px;letter-spacing:2px;color:#fbbf24}
-
-  /* toast */
-  #toast{position:fixed;right:24px;bottom:24px;display:flex;flex-direction:column;gap:8px;z-index:99}
-  .toast{padding:11px 18px;border-radius:11px;color:var(--ink);font-size:13.5px;
-    background:var(--surface-2);border:1px solid var(--line);
-    box-shadow:0 12px 30px rgba(15,23,42,.18);animation:fadein .2s ease}
-  .toast.ok{border-left:3px solid var(--success)}
-  .toast.err{border-left:3px solid var(--danger)}
-  .toast.info{border-left:3px solid var(--primary)}
-  @keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-
-  @media (max-width:640px){
-    .grid-form{grid-template-columns:1fr}
-    .grid-form textarea,.grid-form button{grid-column:1}
-    header{padding:12px 18px}
-  }
-</style>
+<title>宿舍报修系统 · DormCare</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cpath d='M16 34l16-14 16 14v14a2 2 0 0 1-2 2H18a2 2 0 0 1-2-2z' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M28 50V38h8v12' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header>
-  <div class="brand">
-    <div class="logo"></div>
-    <div>
-      <h1>宿舍报修系统</h1>
-      <div class="sub">模拟市场应用 · 账号登录版</div>
-    </div>
-  </div>
-  <div id="userBox" class="userbox hidden">
-    <span class="badge" id="userBadge">-</span>
-    <span id="userName">-</span>
-    <button class="ghost small bell" id="bellBtn" type="button" onclick="showNotifications()">通知<span id="bellCount" class="count hidden"></span></button>
-    <button class="ghost small" id="logoutBtn" type="button">切换账号</button>
-  </div>
-</header>
 
-<main>
-  <!-- 登录 / 注册 -->
-  <section id="authView" class="auth-wrap">
-    <div class="card auth-card">
-      <h2><span class="h2-left">欢迎使用宿舍报修系统</span></h2>
-      <div class="tabs">
-        <button id="tabLogin" class="ghost small tab active" type="button">登录</button>
-        <button id="tabRegister" class="ghost small tab" type="button">注册新账号</button>
+<!-- ===== SVG 图标库 ===== -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M8.5 12.5 7 21l5-3 5 3-1.5-8.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M16 4.5a4 4 0 0 1 0 7.5"/><path d="M22 21v-1a6 6 0 0 0-4-5.6"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-6M13 17V7M18 17v-4"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l3.5-7z"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.9 2.2z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 22c4 0 7-2.7 7-6.5 0-2.8-1.6-4.6-3-6.2C14.6 7.6 13.5 5.8 13 3c-2.4 1.6-3.6 4-3.6 6.2 0 .8.1 1.5.3 2.2-1-.6-1.8-1.5-2.2-2.9C6 10 5 12.7 5 15.5 5 19.3 8 22 12 22z"/></symbol>
+  <symbol id="i-droplet" viewBox="0 0 24 24"><path d="M12 2.7 6.6 8.1a7.5 7.5 0 1 0 10.8 0z"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h8l-1 8 11-13h-8z"/></symbol>
+  <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h17a3 3 0 1 1-3 3"/><path d="M3 16h8a3 3 0 1 1-3 3"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m21 8-9-5-9 5v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v9"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2"/><path d="M6.5 6.7A16.6 16.6 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.3-6.3L3 9"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<!-- ===== 登录 / 注册 ===== -->
+<div id="authView" class="auth-view">
+  <div class="auth-blob b1"></div>
+  <div class="auth-blob b2"></div>
+  <div class="auth-blob b3"></div>
+  <div class="auth-shell">
+    <section class="auth-hero">
+      <div class="hero-brand">
+        <span class="brand-logo"><svg class="ic"><use href="#i-wrench"/></svg></span>
+        <span>DormCare · 宿舍报修</span>
+      </div>
+      <h1>校园报修一件事<br><span>从提交到评价，全程透明</span></h1>
+      <p class="hero-desc">面向学生、维修员与宿管管理员的一站式报修平台：一键提单、抢单派单、进度可追踪、服务可评价。</p>
+      <ul class="hero-list">
+        <li><span class="hl-ic"><svg class="ic"><use href="#i-zap"/></svg></span><div><b>极速响应</b><small>紧急工单优先展示，维修员在线抢单</small></div></li>
+        <li><span class="hl-ic"><svg class="ic"><use href="#i-clock"/></svg></span><div><b>全程透明</b><small>每个处理节点留痕，进度随时可查</small></div></li>
+        <li><span class="hl-ic"><svg class="ic"><use href="#i-message"/></svg></span><div><b>沟通顺畅</b><small>工单内留言 + 现场照片，一次说清</small></div></li>
+        <li><span class="hl-ic"><svg class="ic"><use href="#i-star"/></svg></span><div><b>服务可评</b><small>完工后五星评价，维修员榜单实时更新</small></div></li>
+      </ul>
+      <div class="hero-foot">学生 · 维修员 · 管理员 三端合一</div>
+    </section>
+
+    <section class="auth-panel">
+      <div class="auth-tabs" id="authTabs">
+        <button type="button" class="active" data-tab="login">登录</button>
+        <button type="button" data-tab="register">注册账号</button>
       </div>
 
-      <form id="loginForm" class="grid-form">
-        <label>用户名</label>
-        <input id="liUser" required autocomplete="username" placeholder="输入用户名">
-        <label>密码</label>
-        <input id="liPass" type="password" required autocomplete="current-password" placeholder="输入密码">
-        <button type="submit">登录</button>
+      <form id="loginForm" class="form-stack" autocomplete="off">
+        <label class="field"><span>用户名</span>
+          <div class="input-wrap"><svg class="ic"><use href="#i-user"/></svg><input id="liUser" required autocomplete="username" placeholder="请输入用户名"></div>
+        </label>
+        <label class="field"><span>密码</span>
+          <div class="input-wrap"><svg class="ic"><use href="#i-lock"/></svg>
+            <input id="liPass" type="password" required autocomplete="current-password" placeholder="请输入密码">
+            <button type="button" class="eye" onclick="togglePwd('liPass', this)" aria-label="显示密码"><svg class="ic"><use href="#i-eye"/></svg></button>
+          </div>
+        </label>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">登录</button>
       </form>
 
-      <form id="registerForm" class="grid-form hidden">
-        <label>用户名</label>
-        <input id="rgUser" required minlength="3" maxlength="30" placeholder="3~30 位字母数字">
-        <label>密码</label>
-        <input id="rgPass" type="password" required minlength="6" placeholder="至少 6 位">
-        <label>显示名</label>
-        <input id="rgName" maxlength="50" placeholder="选填，例如：小明">
-        <label>角色</label>
-        <select id="rgRole">
-          <option value="STUDENT">学生（报修、评价）</option>
-          <option value="WORKER">维修员（抢单、开工、完工）</option>
-        </select>
-        <label id="rgSkillsLabel" class="hidden">擅长类别</label>
-        <div id="rgSkills" class="hidden skill-checks">
-          <label><input type="checkbox" value="PLUMBING"> 水管</label>
-          <label><input type="checkbox" value="ELECTRICAL"> 电路</label>
-          <label><input type="checkbox" value="AC"> 空调</label>
-          <label><input type="checkbox" value="OTHER"> 其他</label>
+      <form id="registerForm" class="form-stack hidden" autocomplete="off">
+        <div class="field-row">
+          <label class="field"><span>用户名</span><div class="input-wrap"><svg class="ic"><use href="#i-user"/></svg><input id="rgUser" required minlength="3" maxlength="30" placeholder="3~30 位字母数字"></div></label>
+          <label class="field"><span>显示名（选填）</span><div class="input-wrap"><svg class="ic"><use href="#i-edit"/></svg><input id="rgName" maxlength="50" placeholder="例如：小明"></div></label>
         </div>
-        <label id="rgSkillNoteLabel" class="hidden">补充说明</label>
-        <input id="rgSkillNote" class="hidden" maxlength="100" placeholder="选填：如 开锁、疏通、换纱窗">
-        <button type="submit">注册并登录</button>
+        <label class="field"><span>密码</span><div class="input-wrap"><svg class="ic"><use href="#i-lock"/></svg><input id="rgPass" type="password" required minlength="6" placeholder="至少 6 位"></div></label>
+        <div class="field"><span>选择角色</span>
+          <div class="role-pick">
+            <label class="role-opt"><input type="radio" name="rgRole" value="STUDENT" checked><span><svg class="ic"><use href="#i-user"/></svg><b>学生</b><small>提交报修、催单、评价</small></span></label>
+            <label class="role-opt"><input type="radio" name="rgRole" value="WORKER"><span><svg class="ic"><use href="#i-wrench"/></svg><b>维修员</b><small>抢单、上门维修、传照片</small></span></label>
+          </div>
+        </div>
+        <div id="rgWorkerBox" class="hidden form-stack">
+          <div class="field"><span>擅长类别（可多选）</span>
+            <div class="chip-checks" id="rgSkills">
+              <label class="chip-check"><input type="checkbox" value="PLUMBING"><span>水管</span></label>
+              <label class="chip-check"><input type="checkbox" value="ELECTRICAL"><span>电路</span></label>
+              <label class="chip-check"><input type="checkbox" value="AC"><span>空调</span></label>
+              <label class="chip-check"><input type="checkbox" value="OTHER"><span>其他</span></label>
+            </div>
+          </div>
+          <label class="field"><span>补充说明（选填）</span><input id="rgSkillNote" maxlength="100" placeholder="例如：开锁、疏通、换纱窗"></label>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">注册并登录</button>
       </form>
 
-      <div class="auth-hint">第一次使用请先「注册新账号」；已有账号直接登录。登录后在右上角可随时「切换账号」。</div>
-    </div>
-  </section>
-
-  <!-- 应用主体（登录后显示） -->
-  <section id="appView" class="hidden panel">
-    <div class="card">
-      <h2><span class="h2-left">维修员评分榜</span>
-        <select id="boardCat" class="small-select" onchange="loadBoard()">
-          <option value="">全部类别</option>
-          <option value="PLUMBING">水管</option>
-          <option value="ELECTRICAL">电路</option>
-          <option value="AC">空调</option>
-          <option value="OTHER">其他</option>
-        </select>
-        <button class="ghost small" id="refreshBoard" type="button">刷新</button>
-      </h2>
-      <table><thead><tr><th>排名</th><th>维修员</th><th>平均分</th><th>评价数</th></tr></thead>
-        <tbody id="boardBody"></tbody></table>
-    </div>
-
-    <!-- 学生视图 -->
-    <section id="studentPanel" class="hidden panel">
-      <div class="card">
-        <h2><span class="h2-left">提交报修</span></h2>
-        <form id="createForm" class="grid-form">
-          <label>故障类别</label>
-          <select id="category" required>
-            <option value="PLUMBING">水管（PLUMBING）</option>
-            <option value="ELECTRICAL">电路（ELECTRICAL）</option>
-            <option value="AC">空调（AC）</option>
-            <option value="OTHER">其他（OTHER）</option>
-          </select>
-          <label>宿舍号</label>
-          <input id="room" required maxlength="80" placeholder="例如：3栋 402">
-          <label>故障描述</label>
-          <textarea id="description" required maxlength="500" placeholder="例如：洗手盆下方漏水"></textarea>
-          <label>现场照片</label>
-          <input type="file" id="createImages" accept="image/*" multiple>
-          <button type="submit">提交报修</button>
-        </form>
-      </div>
-      <div class="card">
-        <h2><span class="h2-left">我的报修</span><button class="ghost small" id="refreshMine" type="button">刷新</button></h2>
-        <table><thead><tr><th>ID</th><th>类别</th><th>宿舍</th><th>描述</th><th>状态</th><th>维修员</th><th>操作</th></tr></thead>
-          <tbody id="mineBody"></tbody></table>
+      <div class="demo-box">
+        <div><b>演示账号</b><span>管理员 admin / admin123</span></div>
+        <button type="button" class="btn btn-soft btn-sm" id="fillAdmin">一键填入</button>
       </div>
     </section>
+  </div>
+</div>
 
-    <!-- 维修员视图 -->
-    <section id="workerPanel" class="hidden panel">
-      <div class="card">
-        <h2><span class="h2-left">我的评分</span></h2>
-        <div class="stats">
-          <span><span class="lbl">平均分</span><b class="num" id="statAvg">-</b></span>
-          <span><span class="lbl">评价数</span><b class="num" id="statCount">-</b></span>
+<!-- ===== 应用主体 ===== -->
+<div id="appView" class="app-view hidden">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-brand">
+      <span class="brand-logo"><svg class="ic"><use href="#i-wrench"/></svg></span>
+      <div><b>宿舍报修</b><small>DormCare 服务平台</small></div>
+    </div>
+    <nav class="side-nav" id="sideNav"></nav>
+    <div class="side-foot">
+      <button class="side-profile" type="button" onclick="openProfile()">
+        <span class="avatar" id="sideAvatar">?</span>
+        <span class="side-user-txt"><b id="sideUserName">-</b><small id="sideUserRole">-</small></span>
+        <svg class="ic"><use href="#i-edit"/></svg>
+      </button>
+      <button class="side-logout" type="button" id="logoutBtn"><svg class="ic"><use href="#i-logout"/></svg>退出登录</button>
+    </div>
+  </aside>
+  <div class="side-mask" id="sideMask" onclick="toggleSidebar(false)"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" type="button" onclick="toggleSidebar(true)" aria-label="菜单"><svg class="ic"><use href="#i-menu"/></svg></button>
+      <div class="topbar-title"><h1 id="pageTitle">工作台</h1><p id="pageSub"></p></div>
+      <div class="topbar-right">
+        <button class="icon-btn bell-btn" id="bellBtn" type="button" onclick="openNotif()" aria-label="通知">
+          <svg class="ic"><use href="#i-bell"/></svg><span id="bellCount" class="bell-count hidden">0</span>
+        </button>
+        <button class="user-chip" type="button" onclick="openProfile()">
+          <span class="avatar" id="topAvatar">?</span>
+          <span class="uc-txt"><b id="topUserName">-</b><small id="topUserRole">-</small></span>
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- 学生工作台 -->
+      <section id="page-student-home" class="page hidden"></section>
+
+      <!-- 我要报修 -->
+      <section id="page-create" class="page hidden">
+        <div class="create-grid">
+          <form id="createForm" class="card create-form" autocomplete="off">
+            <h2 class="card-title">故障信息</h2>
+            <div class="field"><span>故障类别</span>
+              <div class="cat-pick" id="catPick">
+                <label class="cat-opt"><input type="radio" name="category" value="PLUMBING" checked><span><i class="cat-ic" style="--c:#0891b2;--b:#e0f2fe"><svg class="ic"><use href="#i-droplet"/></svg></i><b>水管</b><small>漏水 · 堵塞</small></span></label>
+                <label class="cat-opt"><input type="radio" name="category" value="ELECTRICAL"><span><i class="cat-ic" style="--c:#d97706;--b:#fef3c7"><svg class="ic"><use href="#i-zap"/></svg></i><b>电路</b><small>跳闸 · 断电</small></span></label>
+                <label class="cat-opt"><input type="radio" name="category" value="AC"><span><i class="cat-ic" style="--c:#2563eb;--b:#e0e7ff"><svg class="ic"><use href="#i-wind"/></svg></i><b>空调</b><small>不制冷 · 滴水</small></span></label>
+                <label class="cat-opt"><input type="radio" name="category" value="OTHER"><span><i class="cat-ic" style="--c:#7c3aed;--b:#ede9fe"><svg class="ic"><use href="#i-box"/></svg></i><b>其他</b><small>门锁 · 家具</small></span></label>
+              </div>
+            </div>
+            <div class="field"><span>紧急程度</span>
+              <div class="pri-pick" id="priPick">
+                <label class="pri-opt"><input type="radio" name="priority" value="NORMAL" checked><span><b>普通</b><small>不影响正常生活</small></span></label>
+                <label class="pri-opt"><input type="radio" name="priority" value="URGENT"><span><b>紧急</b><small>影响生活，尽快处理</small></span></label>
+                <label class="pri-opt"><input type="radio" name="priority" value="CRITICAL"><span><b>特急</b><small>存在安全隐患</small></span></label>
+              </div>
+            </div>
+            <div class="field-row">
+              <label class="field"><span>宿舍号 <em>*</em></span><div class="input-wrap"><svg class="ic"><use href="#i-pin"/></svg><input id="fRoom" required maxlength="80" placeholder="例如：3栋 402"></div></label>
+              <label class="field"><span>联系电话（选填）</span><div class="input-wrap"><svg class="ic"><use href="#i-phone"/></svg><input id="fPhone" maxlength="30" placeholder="便于师傅联系你"></div></label>
+            </div>
+            <label class="field"><span>期望上门时间（选填）</span>
+              <select id="fExpect">
+                <option value="">尽快安排</option>
+                <option value="今天下午">今天下午</option>
+                <option value="今晚 18:00-21:00">今晚 18:00-21:00</option>
+                <option value="明天上午">明天上午</option>
+                <option value="明天下午">明天下午</option>
+              </select>
+            </label>
+            <label class="field"><span>故障描述 <em>*</em><i class="counter" id="fDescCount">0 / 500</i></span>
+              <textarea id="fDesc" required maxlength="500" rows="4" placeholder="请尽量描述清楚故障位置与现象，例如：洗手盆下方水管接口漏水，地面已有积水"></textarea>
+            </label>
+            <div class="field"><span>现场照片（选填，最多 6 张）</span>
+              <div class="dropzone" id="dropzone">
+                <input type="file" id="fImages" accept="image/*" multiple hidden>
+                <svg class="ic"><use href="#i-image"/></svg>
+                <p><b>点击上传</b> 或将照片拖到此处</p>
+                <small>支持 jpg / png / gif / webp，单张不超过 5MB</small>
+              </div>
+              <div class="preview-grid" id="previewGrid"></div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary btn-lg" type="submit" id="createSubmitBtn"><svg class="ic"><use href="#i-send"/></svg>提交报修</button>
+              <button class="btn btn-ghost btn-lg" type="button" onclick="resetCreateForm()">重置</button>
+            </div>
+          </form>
+          <aside class="create-side">
+            <div class="card">
+              <h3 class="card-title">报修流程</h3>
+              <ol class="steps">
+                <li><i>1</i><div><b>提交报修</b><small>填写故障信息与现场照片</small></div></li>
+                <li><i>2</i><div><b>维修员抢单</b><small>按紧急程度优先派单</small></div></li>
+                <li><i>3</i><div><b>上门维修</b><small>开工 / 完工进度实时通知</small></div></li>
+                <li><i>4</i><div><b>验收评价</b><small>满意给五星，不满意可申请返修</small></div></li>
+              </ol>
+            </div>
+            <div class="card tip-card">
+              <h3 class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>温馨提示</h3>
+              <ul class="tips">
+                <li>写清楚宿舍楼栋和房间号，能加快上门速度</li>
+                <li>紧急情况（漏电、爆管）请选择「特急」</li>
+                <li>维修期间可在工单详情里给师傅留言</li>
+              </ul>
+            </div>
+          </aside>
         </div>
-        <div style="margin-top:14px" class="muted">擅长类别：<span id="mySkills">-</span></div>
-      </div>
-      <div class="card">
-        <h2><span class="h2-left">待接池</span><button class="ghost small" id="refreshAvail" type="button">刷新</button></h2>
-        <table><thead><tr><th>ID</th><th>类别</th><th>宿舍</th><th>描述</th><th>提交时间</th><th>操作</th></tr></thead>
-          <tbody id="availBody"></tbody></table>
-      </div>
-      <div class="card">
-        <h2><span class="h2-left">我的任务</span><button class="ghost small" id="refreshTasks" type="button">刷新</button></h2>
-        <table><thead><tr><th>ID</th><th>类别</th><th>宿舍</th><th>状态</th><th>操作</th></tr></thead>
-          <tbody id="tasksBody"></tbody></table>
-      </div>
-    </section>
+      </section>
 
-    <!-- 管理员视图 -->
-    <section id="adminPanel" class="hidden panel">
-      <div class="card">
-        <h2><span class="h2-left">平台概览</span><button class="ghost small" id="refreshAdmin" type="button">刷新</button></h2>
-        <div class="stat-grid" id="adminStats"></div>
-      </div>
-      <div class="card">
-        <h2><span class="h2-left">工单管理</span>
-          <select id="fStatus" class="small-select" onchange="loadAdminOrders()">
-            <option value="">全部状态</option>
-            <option value="OPEN">待接单</option>
-            <option value="ASSIGNED">已接单</option>
-            <option value="IN_PROGRESS">维修中</option>
-            <option value="DONE">已完成</option>
-            <option value="CANCELLED">已取消</option>
-          </select>
-        </h2>
-        <table><thead><tr><th>ID</th><th>学生</th><th>类别</th><th>宿舍</th><th>描述</th><th>状态</th><th>负责人</th><th>提交时间</th><th>操作</th></tr></thead>
-          <tbody id="adminOrdersBody"></tbody></table>
-      </div>
-      <div class="card">
-        <h2><span class="h2-left">账号管理</span><button class="ghost small" id="refreshUsers" type="button">刷新</button></h2>
-        <table><thead><tr><th>ID</th><th>用户名</th><th>显示名</th><th>角色</th><th>擅长</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
-          <tbody id="adminUsersBody"></tbody></table>
-      </div>
-    </section>
-  </section>
-</main>
-
-<div id="modal" class="modal hidden"><div class="box" id="modalBox"></div></div>
-<div id="toast"></div>
-
-<script>
-const CATEGORY_LABEL = {ELECTRICAL:'电路', PLUMBING:'水管', AC:'空调', OTHER:'其他'};
-const STATUS_LABEL = {OPEN:'待接单', ASSIGNED:'已接单', IN_PROGRESS:'维修中', DONE:'已完成', CANCELLED:'已取消'};
-const ROLE_LABEL = {STUDENT:'学生', WORKER:'维修员', ADMIN:'管理员'};
-const state = {
-  token: null,
-  user: null
-};
-try {
-  const saved = JSON.parse(localStorage.getItem('auth') || 'null');
-  if (saved && saved.token) { state.token = saved.token; state.user = saved.user; }
-} catch (e) { /* ignore */ }
-
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
-function toast(msg, type='ok'){
-  const el = document.createElement('div');
-  el.className = 'toast ' + type;
-  el.textContent = msg;
-  $('toast').appendChild(el);
-  setTimeout(() => el.remove(), 2600);
-}
-
-async function api(path, options = {}){
-  const headers = {...(options.body && !(options.body instanceof FormData) ? {'Content-Type':'application/json'} : {}), ...(options.headers||{})};
-  if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
-  const res = await fetch(path, {...options, headers});
-  let body = null;
-  try { body = await res.json(); } catch (e) { /* 无 JSON 体 */ }
-  if (res.status === 401 && !path.startsWith('/api/auth/')) {
-    doLogoutLocal();
-    toast('登录已失效，请重新登录', 'err');
-    throw {status: 401, message: '登录已失效'};
-  }
-  if (!res.ok) {
-    const msg = body && (body.message || (body.fields && Object.values(body.fields).join('；'))) || ('HTTP ' + res.status);
-    throw {status: res.status, message: msg};
-  }
-  return body;
-}
-
-function badge(status){
-  return `<span class="badge st-${esc(status)}">${esc(STATUS_LABEL[status] || status)}</span>`;
-}
-function fmtTime(s){ return s ? esc(String(s).replace('T',' ').slice(0,19)) : '-'; }
-
-/* ---------- 登录 / 注册 / 切换账号 ---------- */
-function showAuth(){
-  $('authView').classList.remove('hidden');
-  $('appView').classList.add('hidden');
-  $('userBox').classList.add('hidden');
-}
-function doLogoutLocal(){
-  state.token = null; state.user = null;
-  localStorage.removeItem('auth');
-  showAuth();
-}
-async function enterApp(){
-  $('authView').classList.add('hidden');
-  $('appView').classList.remove('hidden');
-  $('userBox').classList.remove('hidden');
-  const role = state.user.role;
-  $('userName').textContent = (state.user.displayName || state.user.username) + '（' + state.user.username + '）';
-  $('userBadge').textContent = ROLE_LABEL[role] || role;
-  $('userBadge').className = 'badge role-' + role;
-  $('studentPanel').classList.toggle('hidden', role !== 'STUDENT');
-  $('workerPanel').classList.toggle('hidden', role !== 'WORKER');
-  $('adminPanel').classList.toggle('hidden', role !== 'ADMIN');
-  loadBoard().catch(() => {});
-  if (role === 'STUDENT') { loadMine().catch(e => toast(e.message,'err')); }
-  else if (role === 'WORKER') { loadStats().catch(()=>{}); loadAvail().catch(e => toast(e.message,'err')); loadTasks().catch(e => toast(e.message,'err')); }
-  else if (role === 'ADMIN') { loadAdmin().catch(e => toast(e.message,'err')); }
-  refreshUnread();
-}
-function saveAuth(res){
-  state.token = res.token;
-  state.user = {userId: res.userId, username: res.username, role: res.role,
-                displayName: res.displayName, skills: res.skills || [], skillNote: res.skillNote || null};
-  localStorage.setItem('auth', JSON.stringify({token: state.token, user: state.user}));
-}
-$('tabLogin').addEventListener('click', () => {
-  $('tabLogin').classList.add('active'); $('tabRegister').classList.remove('active');
-  $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden');
-});
-$('tabRegister').addEventListener('click', () => {
-  $('tabRegister').classList.add('active'); $('tabLogin').classList.remove('active');
-  $('registerForm').classList.remove('hidden'); $('loginForm').classList.add('hidden');
-});
-$('loginForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try{
-    const res = await api('/api/auth/login', {method:'POST', body: JSON.stringify({
-      username: $('liUser').value.trim(), password: $('liPass').value })});
-    saveAuth(res); toast('登录成功，欢迎 ' + (res.displayName || res.username)); enterApp();
-  }catch(e){ toast(e.message, 'err'); }
-});
-$('rgRole').addEventListener('change', () => {
-  const isWorker = $('rgRole').value === 'WORKER';
-  $('rgSkillsLabel').classList.toggle('hidden', !isWorker);
-  $('rgSkills').classList.toggle('hidden', !isWorker);
-  $('rgSkillNoteLabel').classList.toggle('hidden', !isWorker);
-  $('rgSkillNote').classList.toggle('hidden', !isWorker);
-});
-$('registerForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const role = $('rgRole').value;
-  const skills = role === 'WORKER'
-    ? [...document.querySelectorAll('#rgSkills input:checked')].map(i => i.value) : [];
-  const skillNote = role === 'WORKER' ? ($('rgSkillNote').value.trim() || null) : null;
-  try{
-    const res = await api('/api/auth/register', {method:'POST', body: JSON.stringify({
-      username: $('rgUser').value.trim(), password: $('rgPass').value,
-      role: role, displayName: $('rgName').value.trim() || null,
-      skills: skills, skillNote: skillNote })});
-    saveAuth(res); toast('注册成功并已登录'); enterApp();
-  }catch(e){ toast(e.message, 'err'); }
-});
-$('logoutBtn').addEventListener('click', async () => {
-  try { await api('/api/auth/logout', {method:'POST'}); } catch (e) { /* ignore */ }
-  doLogoutLocal();
-  toast('已退出，可登录其他账号', 'info');
-});
-
-/* ---------- 弹窗 ---------- */
-function openModal(html){
-  $('modalBox').innerHTML = `<button class="ghost small close" onclick="closeModal()">关闭</button>` + html;
-  $('modal').classList.remove('hidden');
-}
-function closeModal(){ $('modal').classList.add('hidden'); }
-$('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
-
-/* ---------- 历史时间线 ---------- */
-async function showHistory(id){
-  const events = await api(`/api/orders/${id}/history`);
-  const items = events.map(e => `
-    <div class="tl-item">
-      <div class="head">${esc(e.action)} <span class="muted">→ ${esc(STATUS_LABEL[e.status] || e.status)}</span></div>
-      <div class="meta">操作人 ${esc(e.actorId)} · ${fmtTime(e.createdAt)}${e.note ? ' · ' + esc(e.note) : ''}</div>
-    </div>`).join('');
-  openModal(`<h3>工单 #${esc(id)} 历史</h3><div class="timeline">${items || '<div class="empty">暂无事件</div>'}</div>`);
-}
-
-/* ---------- 详情 ---------- */
-async function showDetail(id){
-  const [o, imgs] = await Promise.all([
-    api(`/api/orders/${id}`),
-    api(`/api/orders/${id}/images`).catch(() => [])
-  ]);
-  const canUpload = state.user.role === 'STUDENT' && o.studentId === state.user.userId
-    && o.status !== 'DONE' && o.status !== 'CANCELLED';
-  openModal(`<h3>工单 #${esc(o.id)} 详情</h3>
-    <div class="kv">
-      <span class="k">类别</span><span>${esc(CATEGORY_LABEL[o.category] || o.category)}</span>
-      <span class="k">宿舍号</span><span>${esc(o.room)}</span>
-      <span class="k">描述</span><span>${esc(o.description)}</span>
-      <span class="k">状态</span><span>${badge(o.status)}</span>
-      <span class="k">报修学生</span><span>${esc(o.studentId)}</span>
-      <span class="k">负责人</span><span>${o.workerId == null ? '暂无' : esc(o.workerId)}</span>
-      <span class="k">提交时间</span><span>${fmtTime(o.createdAt)}</span>
-      <span class="k">更新时间</span><span>${fmtTime(o.updatedAt)}</span>
-    </div>
-    <div class="thumbs">${imgs.map(i =>
-      `<img src="/uploads/${esc(i.fileName)}" title="${esc(i.fileName)}" onclick="window.open(this.src)">`).join('')}</div>
-    ${canUpload ? `<div class="grid-form" style="margin-top:14px">
-      <label>补传照片</label>
-      <input type="file" id="addImages" accept="image/*" multiple>
-      <button type="button" onclick="uploadMore(${Number(o.id)})">上传</button>
-    </div>` : ''}`);
-}
-async function uploadMore(id){
-  const files = [...($('addImages').files || [])];
-  if (!files.length) { toast('请先选择图片', 'err'); return; }
-  try{
-    for (const f of files) {
-      const fd = new FormData();
-      fd.append('file', f);
-      await api(`/api/orders/${id}/images`, {method:'POST', body: fd});
-    }
-    toast(`已上传 ${files.length} 张照片`);
-    showDetail(id);
-  }catch(e){ toast(e.message, 'err'); }
-}
-
-/* ---------- 评价 ---------- */
-async function showReviewForm(id){
-  openModal(`<h3>评价工单 #${esc(id)}</h3>
-    <div class="grid-form">
-      <label>评分</label>
-      <select id="rvRating">
-        <option value="5">5 星 · 非常满意</option><option value="4">4 星 · 满意</option>
-        <option value="3">3 星 · 一般</option><option value="2">2 星 · 不满意</option><option value="1">1 星 · 很差</option>
-      </select>
-      <label>备注</label>
-      <textarea id="rvComment" maxlength="500" placeholder="选填，最多 500 字"></textarea>
-      <button type="button" onclick="submitReview(${id})">提交评价</button>
-    </div>`);
-}
-async function submitReview(id){
-  try{
-    await api(`/api/orders/${id}/review`, {method:'POST', body: JSON.stringify({
-      rating: Number($('rvRating').value), comment: $('rvComment').value || null })});
-    closeModal(); toast('评价成功'); loadMine(); loadBoard(); refreshUnread();
-  }catch(e){ toast(e.message, 'err'); }
-}
-async function showReview(id){
-  try{
-    const r = await api(`/api/orders/${id}/review`);
-    openModal(`<h3>工单 #${esc(id)} 的评价</h3>
-      <div class="kv">
-        <span class="k">评分</span><span class="stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)} <span class="muted">${esc(r.rating)}/5</span></span>
-        <span class="k">备注</span><span>${r.comment ? esc(r.comment) : '<span class="muted">无</span>'}</span>
-        <span class="k">评价人</span><span>${esc(r.studentId)}</span>
-        <span class="k">时间</span><span>${fmtTime(r.createdAt)}</span>
-      </div>`);
-  }catch(e){ toast(e.message, 'err'); }
-}
-
-/* ---------- 评分榜 ---------- */
-function skillTags(skills, note){
-  const tags = (skills && skills.length)
-    ? skills.map(s => `<span class="badge st-OPEN" style="margin-right:4px">${esc(CATEGORY_LABEL[s] || s)}</span>`).join('')
-    : '';
-  const noteHtml = note ? `<span class="muted">${esc(note)}</span>` : '';
-  return (tags || noteHtml) ? (tags + noteHtml) : '<span class="muted">-</span>';
-}
-async function loadBoard(){
-  const cat = $('boardCat') ? $('boardCat').value : '';
-  const list = await api('/api/workers' + (cat ? '?category=' + encodeURIComponent(cat) : ''));
-  $('boardBody').innerHTML = list.length ? list.map((w, i) => {
-    const full = Math.round(w.averageRating);
-    return `<tr>
-      <td>${i + 1}</td><td>${esc(w.workerId)}<span style="margin-left:8px">${skillTags(w.skills, w.skillNote)}</span></td>
-      <td><span class="stars">${'★'.repeat(full)}${'☆'.repeat(5 - full)}</span>
-        <span class="muted">${w.reviewCount ? w.averageRating.toFixed(1) : '-'}</span></td>
-      <td>${esc(w.reviewCount)}</td></tr>`;
-  }).join('') : '<tr><td colspan="4" class="empty">没有符合条件的维修员</td></tr>';
-}
-
-/* ---------- 学生 ---------- */
-async function loadMine(){
-  const orders = await api('/api/orders/mine');
-  $('mineBody').innerHTML = orders.length ? orders.map(o => `
-    <tr>
-      <td>#${esc(o.id)}</td><td>${esc(CATEGORY_LABEL[o.category] || o.category)}</td>
-      <td>${esc(o.room)}</td><td title="${esc(o.description)}">${esc(o.description.length > 16 ? o.description.slice(0,16)+'…' : o.description)}</td>
-      <td>${badge(o.status)}</td><td>${o.workerId == null ? '-' : esc(o.workerId)}</td>
-      <td><div class="actions">
-        <button class="ghost small" onclick="showDetail(${Number(o.id)})">详情</button>
-        <button class="ghost small" onclick="showHistory(${Number(o.id)})">历史</button>
-        ${o.status === 'DONE'
-          ? `<button class="small" onclick="showReviewForm(${Number(o.id)})">评价</button>
-             <button class="ghost small" onclick="showReview(${Number(o.id)})">查看评价</button>`
-          : ''}
-        ${o.status === 'OPEN' ? `<button class="ghost small" onclick="cancelOrder(${Number(o.id)})">取消</button>` : ''}
-        ${['ASSIGNED','IN_PROGRESS'].includes(o.status) ? `<button class="ghost small" onclick="remindOrder(${Number(o.id)})">催单</button>` : ''}
-      </div></td>
-    </tr>`).join('') : '<tr><td colspan="7" class="empty">还没有报修单，先提交一张吧</td></tr>';
-}
-
-$('createForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try{
-    const order = await api('/api/orders', {method:'POST', body: JSON.stringify({
-      category: $('category').value, room: $('room').value.trim(), description: $('description').value.trim()})});
-    const files = [...$('createImages').files];
-    for (const f of files) {
-      const fd = new FormData();
-      fd.append('file', f);
-      await api(`/api/orders/${order.id}/images`, {method:'POST', body: fd});
-    }
-    toast(files.length
-      ? `提报成功，工单 #${order.id}（${STATUS_LABEL[order.status]}），已上传 ${files.length} 张照片`
-      : `提报成功，工单 #${order.id}（${STATUS_LABEL[order.status]}）`);
-    $('room').value = ''; $('description').value = ''; $('createImages').value = '';
-    loadMine();
-  }catch(e){ toast(e.message, 'err'); }
-});
-$('refreshMine').addEventListener('click', () => loadMine().catch(e => toast(e.message,'err')));
-async function cancelOrder(id){
-  if (!confirm(`确认取消工单 #${id}？取消后不可恢复`)) return;
-  try{
-    await api(`/api/orders/${id}/cancel`, {method:'POST'});
-    toast(`工单 #${id} 已取消`);
-    loadMine();
-  }catch(e){ toast(e.message, 'err'); loadMine(); }
-}
-async function remindOrder(id){
-  try{
-    await api(`/api/orders/${id}/remind`, {method:'POST'});
-    toast(`已催单：工单 #${id}`);
-  }catch(e){ toast(e.message, 'err'); }
-}
-
-/* ---------- 维修员 ---------- */
-async function loadAvail(){
-  const orders = await api('/api/orders/available');
-  $('availBody').innerHTML = orders.length ? orders.map(o => `
-    <tr>
-      <td>#${esc(o.id)}</td><td>${esc(CATEGORY_LABEL[o.category] || o.category)}</td>
-      <td>${esc(o.room)}</td><td title="${esc(o.description)}">${esc(o.description)}</td>
-      <td>${fmtTime(o.createdAt)}</td>
-      <td><button class="small" onclick="claim(${Number(o.id)})">抢单</button></td>
-    </tr>`).join('') : '<tr><td colspan="6" class="empty">待接池是空的</td></tr>';
-}
-async function loadTasks(){
-  const orders = await api('/api/orders/tasks');
-  $('tasksBody').innerHTML = orders.length ? orders.map(o => `
-    <tr>
-      <td>#${esc(o.id)}</td><td>${esc(CATEGORY_LABEL[o.category] || o.category)}</td>
-      <td>${esc(o.room)}</td><td>${badge(o.status)}</td>
-      <td><div class="actions">
-        <button class="ghost small" onclick="showDetail(${Number(o.id)})">详情</button>
-        <button class="ghost small" onclick="showHistory(${Number(o.id)})">历史</button>
-        ${o.status === 'ASSIGNED' ? `<button class="small" onclick="progress(${Number(o.id)},'start')">开工</button>` : ''}
-        ${o.status === 'IN_PROGRESS' ? `<button class="small" onclick="progress(${Number(o.id)},'finish')">完工</button>` : ''}
-      </div></td>
-    </tr>`).join('') : '<tr><td colspan="5" class="empty">暂无任务，去待接池抢一单吧</td></tr>';
-}
-async function loadStats(){
-  const s = await api(`/api/workers/${state.user.userId}/rating`);
-  $('statAvg').textContent = s.reviewCount ? s.averageRating.toFixed(1) : '-';
-  $('statCount').textContent = s.reviewCount;
-  $('mySkills').innerHTML = ((s.skills && s.skills.length) || s.skillNote)
-    ? skillTags(s.skills, s.skillNote) : '<span class="muted">未设置</span>';
-}
-async function claim(id){
-  if (!confirm(`确认抢工单 #${id}？`)) return;
-  try{
-    const o = await api(`/api/orders/${id}/claim`, {method:'POST'});
-    toast(`抢单成功：工单 #${o.id} 已归你负责`);
-    loadAvail(); loadTasks(); loadStats(); refreshUnread();
-  }catch(e){
-    toast(e.status === 409 ? '手慢了，这单已被其他人抢走' : e.message, 'err');
-    loadAvail();
-  }
-}
-function progress(id, action){
-  const isStart = action === 'start';
-  openModal(`<h3>${isStart ? '开工' : '完工'} · 工单 #${esc(id)}</h3>
-    <div class="grid-form">
-      <label>处理说明</label>
-      <textarea id="pgNote" maxlength="200" placeholder="${isStart ? '例如：已到场检查，定位漏点' : '例如：更换接头，试水正常'}"></textarea>
-      <button type="button" onclick="submitProgress(${id}, '${action}')">${isStart ? '确认开工' : '确认完工'}</button>
-    </div>`);
-}
-async function submitProgress(id, action){
-  const note = ($('pgNote').value || '').trim();
-  if (!note) { toast('请填写处理说明', 'err'); return; }
-  try{
-    const o = await api(`/api/orders/${id}/${action}`, {method:'POST', body: JSON.stringify({note})});
-    closeModal();
-    toast(`${action === 'start' ? '已开工' : '已完工'}：工单 #${o.id}（${STATUS_LABEL[o.status]}）`);
-    loadTasks(); loadStats(); refreshUnread();
-  }catch(e){ toast(e.message, 'err'); }
-}
-$('refreshAvail').addEventListener('click', () => loadAvail().catch(e => toast(e.message,'err')));
-$('refreshTasks').addEventListener('click', () => loadTasks().catch(e => toast(e.message,'err')));
-$('refreshBoard').addEventListener('click', () => loadBoard().catch(e => toast(e.message,'err')));
-
-/* ---------- 管理员 ---------- */
-async function loadAdmin(){
-  await Promise.all([loadAdminOverview(), loadAdminOrders(), loadAdminUsers()]);
-}
-async function loadAdminOverview(){
-  const o = await api('/api/admin/overview');
-  const items = [
-    ['工单总数', o.totalOrders], ['待接单', o.open], ['已接单', o.assigned],
-    ['维修中', o.inProgress], ['已完成', o.done], ['已取消', o.cancelled],
-    ['平均评分', o.totalReviews ? o.averageRating.toFixed(1) : '-'],
-    ['账号总数', o.totalUsers], ['学生', o.students], ['维修员', o.workers], ['评价数', o.totalReviews]
-  ];
-  $('adminStats').innerHTML = items.map(([k, v]) =>
-    `<div class="stat-box"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
-}
-async function loadAdminOrders(){
-  const st = $('fStatus').value;
-  const list = await api('/api/admin/orders' + (st ? '?status=' + encodeURIComponent(st) : ''));
-  $('adminOrdersBody').innerHTML = list.length ? list.map(o => `
-    <tr>
-      <td>#${esc(o.id)}</td><td>${esc(o.studentId)}</td><td>${esc(CATEGORY_LABEL[o.category] || o.category)}</td>
-      <td>${esc(o.room)}</td><td title="${esc(o.description)}">${esc(o.description.length > 14 ? o.description.slice(0,14)+'…' : o.description)}</td>
-      <td>${badge(o.status)}</td><td>${o.workerId == null ? '-' : esc(o.workerId)}</td>
-      <td>${fmtTime(o.createdAt)}</td>
-      <td>${['ASSIGNED','IN_PROGRESS'].includes(o.status)
-        ? `<button class="ghost small" onclick="showReassign(${Number(o.id)})">改派</button>` : '-'}</td>
-    </tr>`).join('') : '<tr><td colspan="9" class="empty">没有符合条件的工单</td></tr>';
-}
-async function loadAdminUsers(){
-  const list = await api('/api/admin/users');
-  $('adminUsersBody').innerHTML = list.map(u => `
-    <tr>
-      <td>${esc(u.id)}</td><td>${esc(u.username)}</td><td>${esc(u.displayName)}</td>
-      <td><span class="badge role-${esc(u.role)}">${esc(ROLE_LABEL[u.role] || u.role)}</span></td>
-      <td>${u.role === 'WORKER' ? skillTags(u.skills, u.skillNote) : '<span class="muted">-</span>'}</td>
-      <td>${u.enabled ? '<span class="badge st-DONE">正常</span>' : '<span class="badge st-ASSIGNED">已禁用</span>'}</td>
-      <td>${fmtTime(u.createdAt)}</td>
-      <td>${u.role === 'ADMIN' && u.id === state.user.userId ? '<span class="muted">当前账号</span>' :
-           `<button class="${u.enabled ? 'ghost' : ''} small" onclick="toggleUser(${Number(u.id)}, ${u.enabled})">${u.enabled ? '禁用' : '启用'}</button>`}</td>
-    </tr>`).join('');
-}
-async function toggleUser(id, currentlyEnabled){
-  if (!confirm(currentlyEnabled ? `确认禁用账号 #${id}？禁用后该账号无法登录` : `确认启用账号 #${id}？`)) return;
-  try{
-    await api(`/api/admin/users/${id}/status`, {method:'POST', body: JSON.stringify({enabled: !currentlyEnabled})});
-    toast(currentlyEnabled ? '已禁用该账号' : '已启用该账号');
-    loadAdminUsers();
-  }catch(e){ toast(e.message, 'err'); }
-}
-async function showReassign(id){
-  const users = await api('/api/admin/users');
-  const workers = users.filter(u => u.role === 'WORKER' && u.enabled);
-  if (!workers.length) { toast('没有可改派的启用维修员', 'err'); return; }
-  openModal(`<h3>改派工单 #${esc(id)}</h3>
-    <div class="grid-form">
-      <label>新负责人</label>
-      <select id="raWorker">${workers.map(w =>
-        `<option value="${Number(w.id)}">${esc(w.displayName)}（#${esc(w.id)} ${esc(w.username)}）</option>`).join('')}</select>
-      <button type="button" onclick="submitReassign(${Number(id)})">确认改派</button>
-    </div>`);
-}
-async function submitReassign(id){
-  try{
-    await api(`/api/admin/orders/${id}/reassign`, {method:'POST',
-      body: JSON.stringify({workerId: Number($('raWorker').value)})});
-    closeModal(); toast(`工单 #${id} 已改派`);
-    loadAdminOrders(); refreshUnread();
-  }catch(e){ toast(e.message, 'err'); }
-}
-$('refreshAdmin').addEventListener('click', () => loadAdmin().catch(e => toast(e.message,'err')));
-$('refreshUsers').addEventListener('click', () => loadAdminUsers().catch(e => toast(e.message,'err')));
-
-/* ---------- 消息通知 ---------- */
-async function refreshUnread(){
-  if (!state.token) return;
-  try{
-    const r = await api('/api/notifications/unread-count');
-    const n = r.count || 0;
-    $('bellCount').textContent = n > 99 ? '99+' : n;
-    $('bellCount').classList.toggle('hidden', n === 0);
-  }catch(e){ /* 登录失效由 api 统一处理 */ }
-}
-setInterval(() => refreshUnread(), 30000);
-async function showNotifications(){
-  const list = await api('/api/notifications');
-  openModal(`<h3>消息通知</h3>
-    <div style="margin-bottom:10px"><button class="ghost small" onclick="readAllNotify()">全部已读</button></div>
-    ${list.length ? list.map(n => `
-      <div class="ntf-item">
-        <span class="ntf-dot${n.readFlag ? ' read' : ''}"></span>
-        <div style="flex:1">
-          <div>${esc(n.content)}</div>
-          <div class="meta">${esc(n.type)}${n.orderId ? ' · 工单 #' + esc(n.orderId) : ''} · ${fmtTime(n.createdAt)}</div>
+      <!-- 我的报修 -->
+      <section id="page-student-orders" class="page hidden">
+        <div class="toolbar card">
+          <div class="seg-tabs" id="mineTabs"></div>
+          <div class="search-box"><svg class="ic"><use href="#i-search"/></svg><input id="mineSearch" placeholder="搜索描述 / 宿舍 / 单号" oninput="renderMine()"></div>
         </div>
-        ${n.readFlag ? '' : `<button class="ghost small" onclick="readNotify(${Number(n.id)})">已读</button>`}
-      </div>`).join('') : '<div class="empty">暂无通知</div>'}`);
-  refreshUnread();
-}
-async function readNotify(id){
-  try{
-    await api(`/api/notifications/${id}/read`, {method:'POST'});
-    showNotifications();
-  }catch(e){ toast(e.message, 'err'); }
-}
-async function readAllNotify(){
-  try{
-    await api('/api/notifications/read-all', {method:'POST'});
-    showNotifications();
-  }catch(e){ toast(e.message, 'err'); }
-}
+        <div id="mineList" class="order-list"></div>
+      </section>
 
-/* ---------- 启动 ---------- */
-(async () => {
-  if (state.token && state.user) {
-    try { await api('/api/auth/me'); } catch (e) { return; } // 失效则已回到登录页
-    enterApp();
-  } else {
-    showAuth();
-  }
-})();
-</script>
+      <!-- 维修员榜 -->
+      <section id="page-board" class="page hidden">
+        <div class="toolbar card">
+          <div class="chip-tabs" id="boardTabs"></div>
+          <button class="btn btn-ghost btn-sm" onclick="loadBoard()"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
+        </div>
+        <div id="boardList" class="board-list"></div>
+      </section>
+
+      <!-- 维修员工作台 -->
+      <section id="page-worker-home" class="page hidden"></section>
+
+      <!-- 待接池 -->
+      <section id="page-worker-pool" class="page hidden">
+        <div class="toolbar card">
+          <div class="chip-tabs" id="poolTabs"></div>
+          <div class="search-box"><svg class="ic"><use href="#i-search"/></svg><input id="poolSearch" placeholder="搜索描述 / 宿舍 / 单号" oninput="renderPool()"></div>
+        </div>
+        <div id="poolList" class="pool-grid"></div>
+      </section>
+
+      <!-- 我的任务 -->
+      <section id="page-worker-tasks" class="page hidden">
+        <div class="toolbar card">
+          <div class="seg-tabs" id="taskTabs"></div>
+        </div>
+        <div id="taskList" class="order-list"></div>
+      </section>
+
+      <!-- 管理员数据看板 -->
+      <section id="page-admin-dash" class="page hidden"></section>
+
+      <!-- 管理员工单管理 -->
+      <section id="page-admin-orders" class="page hidden">
+        <div class="toolbar card">
+          <div class="search-box"><svg class="ic"><use href="#i-search"/></svg><input id="aoSearch" placeholder="搜索单号 / 宿舍 / 描述 / 姓名"></div>
+          <select id="aoStatus" aria-label="状态筛选">
+            <option value="">全部状态</option><option value="OPEN">待接单</option><option value="ASSIGNED">已接单</option>
+            <option value="IN_PROGRESS">维修中</option><option value="DONE">已完成</option><option value="CANCELLED">已取消</option>
+          </select>
+          <select id="aoCategory" aria-label="类别筛选">
+            <option value="">全部类别</option><option value="PLUMBING">水管</option><option value="ELECTRICAL">电路</option>
+            <option value="AC">空调</option><option value="OTHER">其他</option>
+          </select>
+          <select id="aoPriority" aria-label="优先级筛选">
+            <option value="">全部优先级</option><option value="NORMAL">普通</option><option value="URGENT">紧急</option><option value="CRITICAL">特急</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" type="button" onclick="resetAdminOrderFilters()">重置</button>
+          <span class="span"></span>
+          <button class="btn btn-primary btn-sm" type="button" onclick="exportOrdersCsv()"><svg class="ic"><use href="#i-download"/></svg>导出 CSV</button>
+        </div>
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>单号</th><th>学生</th><th>类别</th><th>宿舍</th><th>故障描述</th><th>优先级</th><th>状态</th><th>负责人</th><th>提交时间</th><th>操作</th></tr></thead>
+              <tbody id="adminOrdersBody"></tbody>
+            </table>
+          </div>
+          <div class="pager" id="aoPager"></div>
+        </div>
+      </section>
+
+      <!-- 管理员账号管理 -->
+      <section id="page-admin-users" class="page hidden">
+        <div id="userStats" class="stat-grid"></div>
+        <div class="toolbar card">
+          <div class="search-box"><svg class="ic"><use href="#i-search"/></svg><input id="auSearch" placeholder="搜索用户名 / 显示名"></div>
+          <select id="auRole" aria-label="角色筛选">
+            <option value="">全部角色</option><option value="STUDENT">学生</option><option value="WORKER">维修员</option><option value="ADMIN">管理员</option>
+          </select>
+          <select id="auStatus" aria-label="状态筛选">
+            <option value="">全部状态</option><option value="enabled">正常</option><option value="disabled">已禁用</option>
+          </select>
+        </div>
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>用户</th><th>角色</th><th>擅长类别</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+              <tbody id="adminUsersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ===== 通知抽屉 ===== -->
+<div id="drawerMask" class="drawer-mask hidden" onclick="closeNotif()"></div>
+<aside id="notifDrawer" class="drawer hidden">
+  <div class="drawer-head">
+    <div><h2>消息通知</h2><p id="notifSub">-</p></div>
+    <div class="drawer-actions">
+      <button class="btn btn-ghost btn-sm" type="button" onclick="readAllNotify()">全部已读</button>
+      <button class="icon-btn" type="button" onclick="closeNotif()" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="drawer-body" id="notifList"></div>
+</aside>
+
+<!-- ===== 弹窗 / 灯箱 / Toast ===== -->
+<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+<div id="lightbox" class="lightbox hidden" onclick="closeLightbox()">
+  <img id="lightboxImg" alt="图片预览">
+  <button class="lightbox-x" type="button" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+</div>
+<div id="toast" class="toast-wrap"></div>
+
+<script src="/app.js"></script>
 </body>
 </html>

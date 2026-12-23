@@ -5,7 +5,10 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.example.dto.AdminUserView;
 import com.example.dto.AuthResponse;
 import com.example.dto.LoginRequest;
+import com.example.dto.PasswordRequest;
+import com.example.dto.ProfileResponse;
 import com.example.dto.RegisterRequest;
+import com.example.dto.UpdateProfileRequest;
 import com.example.entity.AppUser;
 import com.example.entity.UserSession;
 import com.example.entity.WorkerSkill;
@@ -17,6 +20,7 @@ import java.security.MessageDigest;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -166,6 +170,55 @@ public class AuthService {
             .set("enabled", enabled ? 1 : 0));
         user.enabled = enabled;
         return toView(user);
+    }
+
+    // 个人中心：修改显示名；维修员可同时更新擅长类别与补充说明（非维修员忽略技能字段）。
+    public ProfileResponse updateProfile(Actor actor, UpdateProfileRequest input) {
+        AppUser user = userMapper.selectById(actor.id());
+        if (user == null) {
+            throw new ResponseStatusException(NOT_FOUND, "账号不存在");
+        }
+        String displayName = input.displayName().strip();
+        boolean isWorker = "WORKER".equals(user.role);
+        boolean hasNote = input.skillNote() != null && !input.skillNote().isBlank();
+        String skillNote = isWorker && hasNote ? input.skillNote().strip() : null;
+        userMapper.update(null, new UpdateWrapper<AppUser>()
+            .eq("id", user.id)
+            .set("display_name", displayName)
+            .set("skill_note", skillNote));
+        if (isWorker) {
+            skillMapper.delete(new QueryWrapper<WorkerSkill>().eq("user_id", user.id));
+            if (input.skills() != null) {
+                List<String> distinct = input.skills().stream().map(Enum::name).distinct().toList();
+                for (String category : distinct) {
+                    WorkerSkill skill = new WorkerSkill();
+                    skill.userId = user.id;
+                    skill.category = category;
+                    skillMapper.insert(skill);
+                }
+            }
+        }
+        return new ProfileResponse(user.id, user.username, user.role, displayName,
+            isWorker ? skillsOf(user.id) : List.of(), skillNote);
+    }
+
+    // 修改密码：校验原密码；成功后该账号全部会话失效，需重新登录。
+    public Map<String, Object> changePassword(Actor actor, PasswordRequest input) {
+        AppUser user = userMapper.selectById(actor.id());
+        if (user == null) {
+            throw new ResponseStatusException(NOT_FOUND, "账号不存在");
+        }
+        if (!hash(user.username, input.oldPassword()).equals(user.passwordHash)) {
+            throw new ResponseStatusException(BAD_REQUEST, "原密码不正确");
+        }
+        if (input.oldPassword().equals(input.newPassword())) {
+            throw new ResponseStatusException(BAD_REQUEST, "新密码不能与原密码相同");
+        }
+        userMapper.update(null, new UpdateWrapper<AppUser>()
+            .eq("id", user.id)
+            .set("password_hash", hash(user.username, input.newPassword())));
+        sessionMapper.delete(new QueryWrapper<UserSession>().eq("user_id", user.id));
+        return Map.of("status", 200, "message", "密码已修改，请重新登录");
     }
 
     private AuthResponse openSession(AppUser user) {

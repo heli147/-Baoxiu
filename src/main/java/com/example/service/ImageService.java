@@ -42,10 +42,12 @@ public class ImageService {
     }
 
     public OrderImage upload(AuthService.Actor actor, long orderId, MultipartFile file) {
-        identity.require(actor, STUDENT);
         WorkOrder order = orders.assertParticipant(actor, orderId, "无权给该工单上传照片");
-        if (order.studentId != actor.id()) {
-            throw new ResponseStatusException(FORBIDDEN, "只有报修学生本人能上传照片");
+        // 报修学生本人可在工单结束前补传；当前负责维修员可在作业期间上传维修现场/完工照片。
+        boolean studentOwner = actor.role() == STUDENT && order.studentId == actor.id();
+        boolean workerOwner = actor.role() == WORKER && order.workerId != null && order.workerId == actor.id();
+        if (!studentOwner && !workerOwner) {
+            throw new ResponseStatusException(FORBIDDEN, "只有报修学生本人或负责该工单的维修员能上传照片");
         }
         if (order.status == DONE || order.status == CANCELLED) {
             throw new ResponseStatusException(CONFLICT, "工单已结束，不能上传照片");

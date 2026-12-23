@@ -1,51 +1,64 @@
-# 宿舍报修系统（Baoxiu）
+# 宿舍报修系统（Baoxiu · DormCare）
 
-基于 Spring Boot 3 + MyBatis-Plus + MySQL 的宿舍报修 / 维修工单平台。前后端一体：后端提供 REST API，前端为单页应用（原生 HTML + CSS + JS）。支持**学生、维修员、管理员**三种角色，覆盖报修提交、抢单、开工完工、评价评分、平台管理的完整业务闭环。
+基于 Spring Boot 3 + MyBatis-Plus + MySQL 的宿舍报修 / 维修工单平台。前后端一体：后端提供 REST API，前端为单页应用（原生 HTML + CSS + JS，零依赖）。支持**学生、维修员、管理员**三种角色，覆盖报修提交、抢单、开工完工、评价评分、返修、工单留言、数据看板与平台管理的完整业务闭环。
 
 ## 功能特性
 
 ### 账号与权限
 
-- 注册（角色二选一：学生 / 维修员；维修员可同时登记擅长类别）、登录、退出登录，基于数据库会话令牌（`user_session` 表）
+- 注册（角色二选一：学生 / 维修员；维修员可同时登记擅长类别与补充说明）、登录、退出登录，基于数据库会话令牌（`user_session` 表）
 - 管理员账号由系统预置：`admin / admin123`，注册接口不允许创建管理员
 - 账号启用 / 禁用：被禁用的账号登录返回 403，已签发的令牌立即失效；管理员不能禁用自己
-- 越权防护：非 ADMIN 角色访问 `/api/admin/**` 返回 403；工单详情与历史仅限报修学生本人或当前负责人查看
+- 越权防护：非 ADMIN 角色访问 `/api/admin/**` 返回 403；工单详情、历史、留言、照片仅限报修学生本人、当前负责人或管理员查看
+- 个人中心（`PUT /api/auth/profile`）：修改显示名；维修员可调整擅长类别与补充说明（实时影响评分榜筛选）
+- 修改密码（`POST /api/auth/password`）：校验原密码、新旧不能相同，成功后该账号全部会话立即失效（需重新登录）
 
 ### 学生
 
-- 提交报修（类别：电路 / 水管 / 空调 / 其他），生成工单，可随单上传多张现场照片
-- 查看本人报修列表、工单详情（含照片缩略图）与处理历史；工单结束前可补传照片
-- 取消本人未被接单的工单；对已接单 / 维修中的工单催单提醒负责人
+- 提交报修：类别（水管 / 电路 / 空调 / 其他）+ **紧急程度（普通 / 紧急 / 特急）** + 宿舍号 + 联系电话（选填）+ 期望上门时间（选填）+ 故障描述，最多 6 张现场照片（前端实时预览，支持点击与拖拽）
+- 查看本人报修列表（按状态分页签 + 关键字搜索）、工单详情（照片缩略图可点击放大、处理时间线、留言、评价）
+- 取消本人待接单的工单；对已接单 / 维修中的工单催单提醒负责人
+- 工单内**留言**：学生、负责维修员、管理员三方可在工单下沟通，对方收到站内通知
 - 对已完成（DONE）的工单评价：1–5 星 + 评语，每个工单限评价一次
+- **申请返修**：已完成且尚未评价的工单可申请返修（可填原因），工单回到维修中并通知原负责人；已评价的工单不可返修
 
 ### 维修员
 
-- 查看待接工单并**抢单**（并发抢单仅一人成功，失败方不产生历史记录）
-- 对本人负责的工单开工、完工，并填写进度说明
-- 查看本人任务列表、维修员评分榜与个人评分统计（平均分 + 评价数）
-- 被抢单关联的学生催单、被管理员改派时收到站内通知
+- 待接池：按**紧急程度（特急 → 紧急 → 普通）** 排序展示，可分类别 / 关键字筛选；抢单并发仅一人成功，失败方不产生历史记录
+- 对本人负责的工单开工、完工：填写处理说明（必填）+ 现场照片（选填，最多 4 张；前端会先上传照片再提交状态变更）
+- 工单详情中可补传现场照片（已接单 / 维修中状态）、与学生 / 管理员留言沟通
+- 查看本人任务列表（状态分页签）与维修员评分榜、个人评分统计（平均分、评价数、平均分、收到评价次数），在工作台编辑擅长类别
+- 被抢单关联的学生催单、被评价、被改派、收到留言 / 返修申请时收到站内通知
 
 ### 管理员
 
-- 平台概览：工单总数、各状态数量（含已取消）、平均评分、账号总数、学生数、维修员数、评价数等 11 项指标
-- 工单管理：查看全部工单，支持按状态 / 类别筛选；对已接单 / 维修中的工单**改派**负责人
-- 账号管理：全部账号列表，启用 / 禁用账号
+- **数据看板**（`GET /api/admin/dashboard`）：工单总数 / 待处理 / 已完成 / 平均评分 / 平台用户 5 项 KPI、近 7 天每日新增柱状图、工单状态分布环形图、故障类别分布条、运营指标（平均处理时长、完成率、取消率、评价率）与维修员排行
+- 工单管理：全部工单表格，前端支持关键字（单号 / 宿舍 / 描述 / 姓名）+ 状态 + 类别 + 优先级筛选、分页、**导出 CSV**（带 BOM，Excel 可直接打开）；可查看任何工单详情并留言；对已接单 / 维修中的工单**改派**负责人
+- 账号管理：账号统计卡 + 按角色 / 状态 / 关键字筛选，启用 / 禁用账号
 
 ### 消息通知中心
 
-- 顶部铃铛显示未读数（30 秒轮询 + 操作后即时刷新），点开浮层查看通知列表
-- 支持单条标记已读与全部已读
-- 全事件触发：抢单 / 开工 / 完工通知学生，被评价 / 被催单 / 被改派通知维修员（改派同时通知新旧负责人）
+- 顶部铃铛显示未读数（30 秒轮询 + 操作后即时刷新），点开抽屉查看通知列表（图标 + 内容 + 时间 + 未读圆点）
+- 点击通知自动标记已读并打开对应工单详情；支持全部已读
+- 全事件触发：抢单 / 开工 / 完工 / 改派通知学生；被评价 / 被催单 / 被改派 / 收到留言 / 被申请返修通知维修员；管理员留言通知学生与维修员
 
 ### 工单状态机与处理留痕
 
 ```
 OPEN（待接单） → ASSIGNED（已接单） → IN_PROGRESS（维修中） → DONE（已完成）
 OPEN（待接单） → CANCELLED（已取消，仅学生本人在无人接单前）
+DONE（已完成，未评价） → IN_PROGRESS（维修中，学生申请返修）
 ```
 
 - 数据库 CHECK 约束保证状态取值合法，且「待接单 / 已取消时无负责人、其余状态必有负责人」
-- 每次状态变更与催单（REMIND）、取消（CANCEL）、改派（REASSIGN）都写入 `order_event` 表，形成可追溯的工单历史
+- 每次状态变更与催单（REMIND）、取消（CANCEL）、改派（REASSIGN）、返修（REOPEN）都写入 `order_event` 表，形成可追溯的工单历史
+
+### 界面风格
+
+- 浅色现代 SaaS 风格：白色卡片 + 淡灰蓝背景 + 蓝紫渐变主色，统一圆角、阴影与线性 SVG 图标
+- 三端独立侧边导航与工作台：学生（工作台 / 我要报修 / 我的报修 / 维修员榜）、维修员（工作台 / 待接池 / 我的任务 / 维修员榜）、管理员（数据看板 / 工单管理 / 账号管理）
+- 响应式布局：窄屏自动收起侧边栏为抽屉（顶部汉堡按钮），统计卡 / 图表 / 列表自适应列数
+- 详情弹窗、确认弹窗、星级评价、图片灯箱、Toast 提示、骨架屏加载态
 
 ## 技术栈
 
@@ -56,7 +69,7 @@ OPEN（待接单） → CANCELLED（已取消，仅学生本人在无人接单�
 | 数据库 | MySQL 8.x |
 | 接口文档 | springdoc-openapi 2.8.14（Swagger UI） |
 | 参数校验 | Bean Validation（spring-boot-starter-validation） |
-| 前端 | 原生 HTML + CSS + JS 单页应用（`src/main/resources/static/index.html`） |
+| 前端 | 原生 HTML + CSS + JS 单页应用（`static/index.html` + `app.css` + `app.js`），无任何构建与第三方依赖 |
 
 ## 环境要求
 
@@ -66,7 +79,7 @@ OPEN（待接单） → CANCELLED（已取消，仅学生本人在无人接单�
 
 ## 快速开始
 
-1. **建库**（表结构无需手动导入，应用启动时会自动执行 `src/main/resources/db/schema.sql`）：
+1. **建库**（表结构无需手动导入，应用启动时会自动执行 `src/main/resources/db/schema.sql`，已存在的库会自动补齐新增列与新表）：
 
    ```sql
    CREATE DATABASE dorm_repair_day02 DEFAULT CHARACTER SET utf8mb4;
@@ -85,7 +98,7 @@ OPEN（待接单） → CANCELLED（已取消，仅学生本人在无人接单�
    - 前端页面：<http://127.0.0.1:8080/>
    - Swagger 接口文档：<http://127.0.0.1:8080/swagger-ui.html>
 
-5. **登录**：管理员使用预置账号 `admin / admin123`；学生与维修员在页面注册后即可使用。
+5. **登录**：管理员使用预置账号 `admin / admin123`（登录页可点「一键填入」）；学生与维修员在页面注册后即可使用。
 
 > 服务默认绑定 `127.0.0.1:8080`，仅本机可访问；如需局域网演示请修改 `application.yml` 中的 `server.address`。
 
@@ -101,45 +114,51 @@ OPEN（待接单） → CANCELLED（已取消，仅学生本人在无人接单�
 | POST | `/api/auth/login` | 登录，返回令牌 |
 | POST | `/api/auth/logout` | 退出登录，当前令牌失效 |
 | GET | `/api/auth/me` | 当前登录用户信息 |
+| PUT | `/api/auth/profile` | 修改显示名；维修员可更新擅长类别与补充说明 |
+| POST | `/api/auth/password` | 修改密码（原密码校验，成功后全部旧令牌失效） |
 
 ### 学生报修
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/orders` | 提交报修，生成工单 |
+| POST | `/api/orders` | 提交报修（可选 `priority` / `contactPhone` / `expectTime`，不传 `priority` 默认 NORMAL，兼容旧请求格式） |
 | GET | `/api/orders/mine` | 查看本人报修 |
-| POST | `/api/orders/{id}/images` | 上传工单现场照片（image/*，≤5MB） |
+| POST | `/api/orders/{id}/images` | 上传工单现场照片（image/*，≤5MB；报修学生本人或当前负责维修员，终态工单不可传） |
 | GET | `/api/orders/{id}/images` | 查看工单照片列表 |
 | POST | `/api/orders/{id}/cancel` | 取消本人未被接单的工单 |
 | POST | `/api/orders/{id}/remind` | 催单：提醒当前负责人 |
-| POST | `/api/orders/{id}/review` | 评价已完成工单 |
+| POST | `/api/orders/{id}/review` | 评价已完成工单（1–5 星 + 评语） |
 | GET | `/api/orders/{id}/review` | 查看工单评价 |
+| POST | `/api/orders/{id}/reopen` | 申请返修（仅报修学生本人、DONE 且未评价，可带 `note`） |
+| POST | `/api/orders/{id}/comments` | 发表工单留言（学生本人 / 当前负责人 / 管理员） |
+| GET | `/api/orders/{id}/comments` | 查看工单留言列表 |
 
 ### 维修员作业
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/orders/available` | 查看待接工单 |
+| GET | `/api/orders/available` | 查看待接工单（按 特急 → 紧急 → 普通 排序） |
 | GET | `/api/orders/tasks` | 查看本人任务 |
 | POST | `/api/orders/{id}/claim` | 抢单 |
 | POST | `/api/orders/{id}/start` | 开工 |
-| POST | `/api/orders/{id}/finish` | 完工 |
-| GET | `/api/workers` | 维修员评分榜（按平均分降序） |
-| GET | `/api/workers/{id}/rating` | 单个维修员评分统计 |
+| POST | `/api/orders/{id}/finish` | 完工（需先上传照片：DONE 后接口不再接受上传） |
+| GET | `/api/workers` | 维修员评分榜（按平均分降序，可按 `category` 筛选） |
+| GET | `/api/workers/{id}/rating` | 单个维修员评分统计（含显示名、擅长类别、补充说明） |
 
 ### 工单通用
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/orders/{id}` | 工单详情（报修学生或当前负责人） |
-| GET | `/api/orders/{id}/history` | 工单处理历史（报修学生或当前负责人） |
+| GET | `/api/orders/{id}` | 工单详情（报修学生、当前负责人或管理员） |
+| GET | `/api/orders/{id}/history` | 工单处理历史（报修学生、当前负责人或管理员） |
 
 ### 管理员（仅 ADMIN）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/admin/overview` | 平台数据概览 |
-| GET | `/api/admin/orders` | 全部工单，可按 `status` / `category` 筛选 |
+| GET | `/api/admin/dashboard` | 数据看板：近 7 天新增、状态分布、类别分布、维修员排行、平均处理时长 |
+| GET | `/api/admin/orders` | 全部工单，可按 `status` / `category` / `keyword` 筛选（keyword 匹配单号、宿舍、描述、学生名、维修员名） |
 | GET | `/api/admin/users` | 全部账号列表 |
 | POST | `/api/admin/users/{id}/status` | 启用 / 禁用账号（不能禁用自己） |
 | POST | `/api/admin/orders/{id}/reassign` | 改派工单负责人（仅已接单 / 维修中） |
@@ -163,14 +182,17 @@ OPEN（待接单） → CANCELLED（已取消，仅学生本人在无人接单�
 
 | 表 | 作用 |
 | --- | --- |
-| `work_order` | 工单主表：类别、宿舍、描述、状态、负责人；含类别 / 状态 CHECK 约束与学生、负责人索引 |
-| `order_event` | 工单处理事件留痕：操作人、动作（CREATE / CLAIM / START / FINISH / REVIEW / REMIND / CANCEL / REASSIGN）、状态、说明、时间 |
+| `work_order` | 工单主表：类别、紧急程度（`priority`）、宿舍、联系电话、期望上门时间、描述、状态、负责人；含类别 / 状态 CHECK 约束与学生、负责人索引 |
+| `order_event` | 工单处理事件留痕：操作人、动作（CREATE / CLAIM / START / FINISH / REVIEW / REMIND / CANCEL / REASSIGN / REOPEN）、状态、说明、时间 |
+| `order_comment` | 工单留言：工单、作者、作者角色、内容、时间（索引 `order_id, id`） |
 | `order_review` | 工单评价：评分（1–5，CHECK 约束）+ 评语，一个工单唯一一条 |
 | `order_image` | 工单现场照片记录：UUID 文件名、MIME、大小、上传人 |
 | `notification` | 站内通知：接收人、类型、关联工单、内容、已读标记 |
-| `worker_skill` | 维修员擅长类别（注册时多选，用于评分榜筛选） |
+| `worker_skill` | 维修员擅长类别（注册时多选 / 个人中心可改，用于评分榜筛选） |
 | `app_user` | 账号：用户名唯一、角色 CHECK（STUDENT / WORKER / ADMIN）、启用开关 |
 | `user_session` | 登录会话令牌 |
+
+> 旧库升级：`schema.sql` 末尾包含幂等迁移（基于 `information_schema` 判断），启动时自动为 `work_order` 补充 `priority` / `contact_phone` / `expect_time` 列并创建 `order_comment` 表。
 
 ## 项目结构
 
@@ -186,16 +208,19 @@ demo1
     │   ├── config/OpenApiConfig.java     # Swagger 分组与令牌方案
     │   ├── config/WebConfig.java         # /uploads/** 静态资源映射
     │   ├── controller/                   # 接口层：Auth / Order / Worker / Admin / Notification
-    │   ├── dto/                          # 请求与响应对象（含参数校验注解）
-    │   ├── entity/                       # 实体：WorkOrder / OrderEvent / OrderReview / OrderImage / AppUser / UserSession / Notification
+    │   ├── dto/                          # 请求与响应对象（含参数校验注解）：CreateOrderRequest、UpdateProfileRequest、PasswordRequest、AdminDashboard 等
+    │   ├── entity/                       # 实体：WorkOrder / OrderComment / OrderEvent / OrderReview / OrderImage / AppUser / UserSession / Notification / WorkerSkill
     │   ├── exception/ApiErrors.java      # 统一业务异常
     │   ├── mapper/                       # MyBatis-Plus Mapper
-    │   ├── security/AuthService.java     # 注册 / 登录 / 令牌解析 / 角色校验
+    │   ├── security/AuthService.java     # 注册 / 登录 / 令牌解析 / 角色校验 / 个人资料与密码
     │   └── service/                      # 业务层：OrderService / AdminService / ImageService / NotificationService
     └── resources
         ├── application.yml               # 端口、数据源、multipart 上限、schema 初始化、springdoc 配置
-        ├── db/schema.sql                 # 建表与预置管理员（启动时自动执行）
-        └── static/index.html             # 单页前端（学生 / 维修员 / 管理员三套视图 + 通知铃铛）
+        ├── db/schema.sql                 # 建表、预置管理员与幂等迁移（启动时自动执行）
+        └── static
+            ├── index.html                # 页面骨架 + SVG 图标库
+            ├── app.css                   # 设计系统（浅色主题、组件样式、响应式）
+            └── app.js                    # 单页应用逻辑（状态管理、API 封装、各页面渲染）
 ```
 
 上传的照片保存在运行目录的 `uploads/`（可用 `app.upload-dir` 配置为绝对路径），已加入 `.gitignore`。
@@ -212,3 +237,4 @@ demo1
 - 密码以 SHA-256 摘要存储、会话令牌落库，属教学演示实现；生产环境请改用 BCrypt 加盐哈希与更完善的会话方案。
 - 预置管理员口令写在 `schema.sql` 中，部署前请自行修改。
 - `/uploads/**` 为静态映射、不校验令牌，靠不可枚举的 UUID 文件名作为访问凭据；生产环境应改为经鉴权的下载接口。
+- 待接池仅展示工单卡片上的关键信息（类别、紧急程度、宿舍、描述、期望时间、已等待时长）；维修员抢单成功后才能进入工单详情查看联系电话、现场照片并留言（详情 / 历史接口对未接单维修员返回 403）。

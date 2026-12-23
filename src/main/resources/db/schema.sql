@@ -114,3 +114,44 @@ CREATE TABLE IF NOT EXISTS worker_skill (
     CONSTRAINT fk_skill_user FOREIGN KEY (user_id) REFERENCES app_user(id),
     CONSTRAINT ck_skill_category CHECK (category IN ('ELECTRICAL','PLUMBING','AC','OTHER'))
 ) ENGINE=InnoDB;
+
+-- ============ v3 功能扩展：优先级 / 联系电话 / 期望上门时间 / 工单留言 ============
+-- 幂等补列：information_schema 判断列是否存在，已存在则执行 DO 0 空操作，旧库启动时自动升级。
+SET @col_missing = (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'work_order' AND COLUMN_NAME = 'priority');
+SET @ddl = IF(@col_missing = 0,
+    'ALTER TABLE work_order ADD COLUMN priority VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''NORMAL'' AFTER category',
+    'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_missing = (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'work_order' AND COLUMN_NAME = 'contact_phone');
+SET @ddl = IF(@col_missing = 0,
+    'ALTER TABLE work_order ADD COLUMN contact_phone VARCHAR(30) AFTER room',
+    'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @col_missing = (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'work_order' AND COLUMN_NAME = 'expect_time');
+SET @ddl = IF(@col_missing = 0,
+    'ALTER TABLE work_order ADD COLUMN expect_time VARCHAR(40) AFTER contact_phone',
+    'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS order_comment (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    order_id BIGINT NOT NULL,
+    author_id BIGINT NOT NULL,
+    author_role VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    content VARCHAR(500) NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    KEY idx_comment_order (order_id, id),
+    CONSTRAINT fk_comment_order FOREIGN KEY (order_id) REFERENCES work_order(id)
+) ENGINE=InnoDB;

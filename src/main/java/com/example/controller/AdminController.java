@@ -1,5 +1,6 @@
 package com.example.controller;
 
+import com.example.dto.AdminDashboard;
 import com.example.dto.AdminOverview;
 import com.example.dto.AdminUserView;
 import com.example.dto.ReassignRequest;
@@ -37,12 +38,19 @@ public class AdminController {
         return admin.overview(auth.resolve(token));
     }
 
+    @GetMapping("/dashboard")
+    @Operation(summary = "数据看板：概览、近 7 天新增趋势、类别分布、维修员排行、平均处理时长")
+    AdminDashboard dashboard(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token) {
+        return admin.dashboard(auth.resolve(token));
+    }
+
     @GetMapping("/orders")
-    @Operation(summary = "全部工单（可按 status / category 筛选）")
+    @Operation(summary = "全部工单（可按 status / category / keyword 筛选）")
     List<WorkOrder> orders(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
                            @RequestParam(required = false) String status,
-                           @RequestParam(required = false) String category) {
-        return admin.orders(auth.resolve(token), status, category);
+                           @RequestParam(required = false) String category,
+                           @RequestParam(required = false) String keyword) {
+        return admin.orders(auth.resolve(token), status, category, keyword);
     }
 
     @GetMapping("/users")
