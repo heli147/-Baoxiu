@@ -13,8 +13,9 @@
 
 ### 学生
 
-- 提交报修（类别：电路 / 水管 / 空调 / 其他），生成工单
-- 查看本人报修列表、工单详情与处理历史
+- 提交报修（类别：电路 / 水管 / 空调 / 其他），生成工单，可随单上传多张现场照片
+- 查看本人报修列表、工单详情（含照片缩略图）与处理历史；工单结束前可补传照片
+- 取消本人未被接单的工单；对已接单 / 维修中的工单催单提醒负责人
 - 对已完成（DONE）的工单评价：1–5 星 + 评语，每个工单限评价一次
 
 ### 维修员
@@ -22,21 +23,29 @@
 - 查看待接工单并**抢单**（并发抢单仅一人成功，失败方不产生历史记录）
 - 对本人负责的工单开工、完工，并填写进度说明
 - 查看本人任务列表、维修员评分榜与个人评分统计（平均分 + 评价数）
+- 被抢单关联的学生催单、被管理员改派时收到站内通知
 
 ### 管理员
 
-- 平台概览：工单总数、各状态数量、平均评分、账号总数、学生数、维修员数、评价数等 10 项指标
-- 工单管理：查看全部工单，支持按状态 / 类别筛选
+- 平台概览：工单总数、各状态数量（含已取消）、平均评分、账号总数、学生数、维修员数、评价数等 11 项指标
+- 工单管理：查看全部工单，支持按状态 / 类别筛选；对已接单 / 维修中的工单**改派**负责人
 - 账号管理：全部账号列表，启用 / 禁用账号
+
+### 消息通知中心
+
+- 顶部铃铛显示未读数（30 秒轮询 + 操作后即时刷新），点开浮层查看通知列表
+- 支持单条标记已读与全部已读
+- 全事件触发：抢单 / 开工 / 完工通知学生，被评价 / 被催单 / 被改派通知维修员（改派同时通知新旧负责人）
 
 ### 工单状态机与处理留痕
 
 ```
 OPEN（待接单） → ASSIGNED（已接单） → IN_PROGRESS（维修中） → DONE（已完成）
+OPEN（待接单） → CANCELLED（已取消，仅学生本人在无人接单前）
 ```
 
-- 数据库 CHECK 约束保证状态取值合法，且「待接单时无负责人、接单后必有负责人」
-- 每次状态变更写入 `order_event` 表，形成可追溯的工单处理历史
+- 数据库 CHECK 约束保证状态取值合法，且「待接单 / 已取消时无负责人、其余状态必有负责人」
+- 每次状态变更与催单（REMIND）、取消（CANCEL）、改派（REASSIGN）都写入 `order_event` 表，形成可追溯的工单历史
 
 ## 技术栈
 
@@ -99,6 +108,10 @@ OPEN（待接单） → ASSIGNED（已接单） → IN_PROGRESS（维修中） �
 | --- | --- | --- |
 | POST | `/api/orders` | 提交报修，生成工单 |
 | GET | `/api/orders/mine` | 查看本人报修 |
+| POST | `/api/orders/{id}/images` | 上传工单现场照片（image/*，≤5MB） |
+| GET | `/api/orders/{id}/images` | 查看工单照片列表 |
+| POST | `/api/orders/{id}/cancel` | 取消本人未被接单的工单 |
+| POST | `/api/orders/{id}/remind` | 催单：提醒当前负责人 |
 | POST | `/api/orders/{id}/review` | 评价已完成工单 |
 | GET | `/api/orders/{id}/review` | 查看工单评价 |
 
@@ -129,14 +142,32 @@ OPEN（待接单） → ASSIGNED（已接单） → IN_PROGRESS（维修中） �
 | GET | `/api/admin/orders` | 全部工单，可按 `status` / `category` 筛选 |
 | GET | `/api/admin/users` | 全部账号列表 |
 | POST | `/api/admin/users/{id}/status` | 启用 / 禁用账号（不能禁用自己） |
+| POST | `/api/admin/orders/{id}/reassign` | 改派工单负责人（仅已接单 / 维修中） |
+
+### 消息通知
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/notifications` | 我的通知列表（id 降序，最多 50 条） |
+| GET | `/api/notifications/unread-count` | 我的未读通知数 |
+| POST | `/api/notifications/{id}/read` | 标记单条已读 |
+| POST | `/api/notifications/read-all` | 全部标记已读 |
+
+### 静态资源
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/uploads/{uuid}.{ext}` | 报修照片（无需令牌，UUID 文件名即访问凭据） |
 
 ## 数据库表
 
 | 表 | 作用 |
 | --- | --- |
 | `work_order` | 工单主表：类别、宿舍、描述、状态、负责人；含类别 / 状态 CHECK 约束与学生、负责人索引 |
-| `order_event` | 工单处理事件留痕：操作人、动作、状态、说明、时间 |
+| `order_event` | 工单处理事件留痕：操作人、动作（CREATE / CLAIM / START / FINISH / REVIEW / REMIND / CANCEL / REASSIGN）、状态、说明、时间 |
 | `order_review` | 工单评价：评分（1–5，CHECK 约束）+ 评语，一个工单唯一一条 |
+| `order_image` | 工单现场照片记录：UUID 文件名、MIME、大小、上传人 |
+| `notification` | 站内通知：接收人、类型、关联工单、内容、已读标记 |
 | `app_user` | 账号：用户名唯一、角色 CHECK（STUDENT / WORKER / ADMIN）、启用开关 |
 | `user_session` | 登录会话令牌 |
 
@@ -152,18 +183,21 @@ demo1
     ├── java/com/example
     │   ├── RepairApplication.java        # 启动类
     │   ├── config/OpenApiConfig.java     # Swagger 分组与令牌方案
-    │   ├── controller/                   # 接口层：Auth / Order / Worker / Admin
+    │   ├── config/WebConfig.java         # /uploads/** 静态资源映射
+    │   ├── controller/                   # 接口层：Auth / Order / Worker / Admin / Notification
     │   ├── dto/                          # 请求与响应对象（含参数校验注解）
-    │   ├── entity/                       # 实体：WorkOrder / OrderEvent / OrderReview / AppUser / UserSession
+    │   ├── entity/                       # 实体：WorkOrder / OrderEvent / OrderReview / OrderImage / AppUser / UserSession / Notification
     │   ├── exception/ApiErrors.java      # 统一业务异常
     │   ├── mapper/                       # MyBatis-Plus Mapper
     │   ├── security/AuthService.java     # 注册 / 登录 / 令牌解析 / 角色校验
-    │   └── service/                      # 业务层：OrderService / AdminService
+    │   └── service/                      # 业务层：OrderService / AdminService / ImageService / NotificationService
     └── resources
-        ├── application.yml               # 端口、数据源、schema 初始化、springdoc 配置
+        ├── application.yml               # 端口、数据源、multipart 上限、schema 初始化、springdoc 配置
         ├── db/schema.sql                 # 建表与预置管理员（启动时自动执行）
-        └── static/index.html             # 单页前端（学生 / 维修员 / 管理员三套视图）
+        └── static/index.html             # 单页前端（学生 / 维修员 / 管理员三套视图 + 通知铃铛）
 ```
+
+上传的照片保存在运行目录的 `uploads/`（可用 `app.upload-dir` 配置为绝对路径），已加入 `.gitignore`。
 
 调用链：`Controller → Service → Mapper → MySQL`。
 
@@ -176,3 +210,4 @@ demo1
 
 - 密码以 SHA-256 摘要存储、会话令牌落库，属教学演示实现；生产环境请改用 BCrypt 加盐哈希与更完善的会话方案。
 - 预置管理员口令写在 `schema.sql` 中，部署前请自行修改。
+- `/uploads/**` 为静态映射、不校验令牌，靠不可枚举的 UUID 文件名作为访问凭据；生产环境应改为经鉴权的下载接口。

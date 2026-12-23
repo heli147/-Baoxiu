@@ -9,6 +9,7 @@ import com.example.dto.WorkerRating;
 import com.example.entity.OrderEvent;
 import com.example.entity.OrderReview;
 import com.example.entity.WorkOrder;
+import com.example.mapper.AppUserMapper;
 import com.example.mapper.OrderEventMapper;
 import com.example.mapper.OrderMapper;
 import com.example.mapper.OrderReviewMapper;
@@ -29,13 +30,18 @@ public class OrderService {
     private final OrderEventMapper eventMapper;
     private final OrderReviewMapper reviewMapper;
     private final AuthService identity;
+    private final NotificationService notifications;
+    private final AppUserMapper userMapper;
 
     public OrderService(OrderMapper mapper, OrderEventMapper eventMapper,
-                        OrderReviewMapper reviewMapper, AuthService identity) {
+                        OrderReviewMapper reviewMapper, AuthService identity,
+                        NotificationService notifications, AppUserMapper userMapper) {
         this.mapper = mapper;
         this.eventMapper = eventMapper;
         this.reviewMapper = reviewMapper;
         this.identity = identity;
+        this.notifications = notifications;
+        this.userMapper = userMapper;
     }
 
     @Transactional
@@ -80,7 +86,7 @@ public class OrderService {
     @Transactional
     public WorkOrder claim(AuthService.Actor actor, long id) {
         identity.require(actor, WORKER);
-        find(id);
+        WorkOrder order = find(id);
         int rows = mapper.update(null, new UpdateWrapper<WorkOrder>()
             .eq("id", id)
             .eq("status", OPEN)
@@ -91,13 +97,15 @@ public class OrderService {
             throw new ResponseStatusException(CONFLICT, "工单状态已变化");
         }
         log(id, actor.id(), "CLAIM", ASSIGNED, "维修员 " + actor.id());
+        notifications.send(order.studentId, "CLAIMED", id, "维修员 " + actor.name() + " 接了你的工单");
         return find(id);
     }
 
-    // 维修员评分榜：所有维修员的平均分与评价数，按平均分降序（无评价排后面）。
-    public List<WorkerRating> workerBoard() {
+    // 维修员评分榜：所有维修员的平均分与评价数，按平均分降序（无评价排后面）；可按擅长类别筛选。
+    public List<WorkerRating> workerBoard(String category) {
         return identity.workers().stream()
             .map(w -> workerRating(w.id()))
+            .filter(w -> category == null || category.isBlank() || w.skills().contains(category))
             .sorted(Comparator.comparingDouble(WorkerRating::averageRating).reversed()
                 .thenComparingLong(WorkerRating::workerId))
             .toList();
@@ -132,6 +140,8 @@ public class OrderService {
             throw new ResponseStatusException(CONFLICT, "工单状态已变化");
         }
         log(id, actor.id(), to == IN_PROGRESS ? "START" : "FINISH", to, note);
+        notifications.send(order.studentId, to == IN_PROGRESS ? "STARTED" : "FINISHED", id,
+            to == IN_PROGRESS ? "维修员已开工：" + note : "维修员已完工：" + note);
         return find(id);
     }
 
@@ -173,6 +183,8 @@ public class OrderService {
             throw new ResponseStatusException(CONFLICT, "该工单已评价");
         }
         log(id, actor.id(), "REVIEW", DONE, "评分 " + input.rating() + " 星");
+        notifications.send(order.workerId, "REVIEWED", id,
+            "报修学生给你的维修打了 " + input.rating() + " 星");
         return reviewMapper.selectById(review.id);
     }
 
@@ -187,22 +199,91 @@ public class OrderService {
         return review;
     }
 
-    // 评分统计：先取该维修员的工单 id，再取这些工单的评价，求平均分与数量。
+    // 取消：仅报修学生本人、仅无人接单的 OPEN 单；记 CANCEL 事件，不发通知（此时无负责人）。
+    @Transactional
+    public WorkOrder cancel(AuthService.Actor actor, long id) {
+        identity.require(actor, STUDENT);
+        WorkOrder order = find(id);
+        if (order.studentId != actor.id()) {
+            throw new ResponseStatusException(FORBIDDEN, "只能取消本人的工单");
+        }
+        int rows = mapper.update(null, new UpdateWrapper<WorkOrder>()
+            .eq("id", id)
+            .eq("status", OPEN)
+            .set("status", CANCELLED)
+            .setSql("updated_at = CURRENT_TIMESTAMP"));
+        if (rows != 1) {
+            throw new ResponseStatusException(CONFLICT, "工单状态已变化，不能取消");
+        }
+        log(id, actor.id(), "CANCEL", CANCELLED, "学生取消报修");
+        return find(id);
+    }
+
+    // 催单：报修学生本人提醒当前负责人；只记事件与通知，不改状态。
+    @Transactional
+    public WorkOrder remind(AuthService.Actor actor, long id) {
+        identity.require(actor, STUDENT);
+        WorkOrder order = find(id);
+        if (order.studentId != actor.id()) {
+            throw new ResponseStatusException(FORBIDDEN, "只能催本人的工单");
+        }
+        if (order.status != ASSIGNED && order.status != IN_PROGRESS) {
+            throw new ResponseStatusException(CONFLICT, "只有已接单或维修中的工单才能催单");
+        }
+        log(id, actor.id(), "REMIND", order.status, "学生催单");
+        notifications.send(order.workerId, "REMINDED", id, "工单 #" + id + " 被报修学生催单，请尽快处理");
+        return order;
+    }
+
+    // 改派：管理员更换已接单/维修中工单的负责人；通知新旧维修员。
+    @Transactional
+    public WorkOrder reassign(AuthService.Actor actor, long id, long workerId) {
+        identity.require(actor, ADMIN);
+        com.example.entity.AppUser target = userMapper.selectById(workerId);
+        if (target == null) {
+            throw new ResponseStatusException(NOT_FOUND, "目标账号不存在");
+        }
+        if (!"WORKER".equals(target.role) || !Boolean.TRUE.equals(target.enabled)) {
+            throw new ResponseStatusException(BAD_REQUEST, "只能改派给启用状态的维修员账号");
+        }
+        WorkOrder order = find(id);
+        long oldWorker = order.workerId == null ? 0 : order.workerId;
+        int rows = mapper.update(null, new UpdateWrapper<WorkOrder>()
+            .eq("id", id)
+            .in("status", ASSIGNED, IN_PROGRESS)
+            .set("worker_id", workerId)
+            .setSql("updated_at = CURRENT_TIMESTAMP"));
+        if (rows != 1) {
+            throw new ResponseStatusException(CONFLICT, "工单状态已变化，不能改派");
+        }
+        log(id, actor.id(), "REASSIGN", order.status, "管理员改派：#" + oldWorker + " → #" + workerId);
+        if (oldWorker != 0 && oldWorker != workerId) {
+            notifications.send(oldWorker, "REASSIGNED", id, "工单 #" + id + " 已被管理员改派，不再由你负责");
+        }
+        if (oldWorker != workerId) {
+            notifications.send(workerId, "REASSIGNED", id, "管理员把工单 #" + id + " 指派给你");
+        }
+        return find(id);
+    }
+
+    // 评分统计：先取该维修员的工单 id，再取这些工单的评价，求平均分与数量；附带擅长类别。
     public WorkerRating workerRating(long workerId) {
+        List<String> skills = identity.skillsOf(workerId);
+        String skillNote = identity.skillNoteOf(workerId);
         List<Object> idObjs = mapper.selectObjs(new QueryWrapper<WorkOrder>()
             .select("id")
             .eq("worker_id", workerId));
         if (idObjs.isEmpty()) {
-            return new WorkerRating(workerId, 0, 0.0);
+            return new WorkerRating(workerId, 0, 0.0, skills, skillNote);
         }
         List<Long> ids = idObjs.stream().map(o -> ((Number) o).longValue()).toList();
         List<OrderReview> reviews = reviewMapper.selectList(new QueryWrapper<OrderReview>()
             .in("order_id", ids));
         if (reviews.isEmpty()) {
-            return new WorkerRating(workerId, 0, 0.0);
+            return new WorkerRating(workerId, 0, 0.0, skills, skillNote);
         }
         double avg = reviews.stream().mapToInt(r -> r.rating).average().orElse(0);
-        return new WorkerRating(workerId, reviews.size(), Math.round(avg * 10) / 10.0);
+        return new WorkerRating(workerId, reviews.size(), Math.round(avg * 10) / 10.0, skills, skillNote);
     }
 
     // 学生本人或当前负责人可访问该工单（详情/历史/评价共用）。
@@ -215,6 +296,13 @@ public class OrderService {
         if (!allowed) {
             throw new ResponseStatusException(FORBIDDEN, message);
         }
+    }
+
+    // 参与者校验的公开入口：照片上传/列表等跨服务复用。
+    public WorkOrder assertParticipant(AuthService.Actor actor, long id, String message) {
+        WorkOrder order = find(id);
+        requireParticipant(order, actor, message);
+        return order;
     }
 
     private WorkOrder find(long id) {

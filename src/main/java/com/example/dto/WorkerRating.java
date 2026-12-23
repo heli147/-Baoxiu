@@ -1,3 +1,6 @@
 package com.example.dto;
 
-public record WorkerRating(long workerId, long reviewCount, double averageRating) {}
+import java.util.List;
+
+public record WorkerRating(long workerId, long reviewCount, double averageRating,
+                           List<String> skills, String skillNote) {}

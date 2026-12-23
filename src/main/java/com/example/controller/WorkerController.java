@@ -24,10 +24,11 @@ public class WorkerController {
     }
 
     @GetMapping
-    @Operation(summary = "维修员评分榜（按平均分降序）")
-    List<WorkerRating> board(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token) {
+    @Operation(summary = "维修员评分榜（按平均分降序，可按擅长类别筛选）")
+    List<WorkerRating> board(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                             @RequestParam(required = false) String category) {
         auth.resolve(token);
-        return service.workerBoard();
+        return service.workerBoard(category);
     }
 
     @GetMapping("/{id}/rating")

@@ -36,6 +36,7 @@ public class AdminService {
         return new AdminOverview(
             orderMapper.selectCount(null),
             countOrders("OPEN"), countOrders("ASSIGNED"), countOrders("IN_PROGRESS"), countOrders("DONE"),
+            countOrders("CANCELLED"),
             userMapper.selectCount(null),
             countUsers("STUDENT"), countUsers("WORKER"), countUsers("ADMIN"),
             reviews.size(), Math.round(avg * 10) / 10.0);
@@ -50,11 +51,7 @@ public class AdminService {
     }
 
     public List<AdminUserView> users(AuthService.Actor actor) {
-        auth.require(actor, AuthService.Role.ADMIN);
-        return userMapper.selectList(new QueryWrapper<AppUser>().orderByAsc("id")).stream()
-            .map(u -> new AdminUserView(u.id, u.username, u.role, u.displayName,
-                Boolean.TRUE.equals(u.enabled), u.createdAt))
-            .toList();
+        return auth.listUsers(actor);
     }
 
     public AdminUserView setUserStatus(AuthService.Actor actor, long userId, boolean enabled) {

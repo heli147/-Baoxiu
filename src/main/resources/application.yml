@@ -7,6 +7,10 @@ spring:
     username: "${DORM_DB_USER:root}"
     password: "${DORM_DB_PASSWORD:123456}"
     driver-class-name: com.mysql.cj.jdbc.Driver
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 20MB
   sql:
     init:
       mode: always
@@ -15,6 +19,8 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
+app:
+  upload-dir: uploads
 springdoc:
   paths-to-match: /api/**
   swagger-ui:

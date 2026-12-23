@@ -8,8 +8,10 @@ import com.example.dto.LoginRequest;
 import com.example.dto.RegisterRequest;
 import com.example.entity.AppUser;
 import com.example.entity.UserSession;
+import com.example.entity.WorkerSkill;
 import com.example.mapper.AppUserMapper;
 import com.example.mapper.UserSessionMapper;
+import com.example.mapper.WorkerSkillMapper;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Comparator;
@@ -29,15 +31,22 @@ public class AuthService {
 
     private final AppUserMapper userMapper;
     private final UserSessionMapper sessionMapper;
+    private final WorkerSkillMapper skillMapper;
 
-    public AuthService(AppUserMapper userMapper, UserSessionMapper sessionMapper) {
+    public AuthService(AppUserMapper userMapper, UserSessionMapper sessionMapper, WorkerSkillMapper skillMapper) {
         this.userMapper = userMapper;
         this.sessionMapper = sessionMapper;
+        this.skillMapper = skillMapper;
     }
 
     public AuthResponse register(RegisterRequest input) {
         if (input.role() == Role.ADMIN) {
             throw new ResponseStatusException(BAD_REQUEST, "管理员账号由系统预置，不能注册");
+        }
+        boolean hasSkills = input.skills() != null && !input.skills().isEmpty();
+        boolean hasNote = input.skillNote() != null && !input.skillNote().isBlank();
+        if (input.role() != Role.WORKER && (hasSkills || hasNote)) {
+            throw new ResponseStatusException(BAD_REQUEST, "只有维修员账号可以设置擅长类别");
         }
         AppUser user = new AppUser();
         user.username = input.username().strip();
@@ -45,10 +54,20 @@ public class AuthService {
         user.role = input.role().name();
         user.displayName = (input.displayName() == null || input.displayName().isBlank())
             ? user.username : input.displayName().strip();
+        user.skillNote = (input.role() == Role.WORKER && hasNote) ? input.skillNote().strip() : null;
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(CONFLICT, "用户名已被注册");
+        }
+        if (input.skills() != null) {
+            List<String> distinct = input.skills().stream().map(Enum::name).distinct().toList();
+            for (String category : distinct) {
+                WorkerSkill skill = new WorkerSkill();
+                skill.userId = user.id;
+                skill.category = category;
+                skillMapper.insert(skill);
+            }
         }
         return openSession(user);
     }
@@ -103,13 +122,33 @@ public class AuthService {
             .toList();
     }
 
-    // 管理员：账号列表（不含密码哈希）。
+    // 管理员：账号列表（不含密码哈希）；维修员附带擅长类别。
     public List<AdminUserView> listUsers(Actor actor) {
         require(actor, Role.ADMIN);
         return userMapper.selectList(new QueryWrapper<AppUser>().orderByAsc("id")).stream()
-            .map(u -> new AdminUserView(u.id, u.username, u.role, u.displayName,
-                Boolean.TRUE.equals(u.enabled), u.createdAt))
+            .map(u -> toView(u))
             .toList();
+    }
+
+    private AdminUserView toView(AppUser u) {
+        boolean isWorker = "WORKER".equals(u.role);
+        List<String> skills = isWorker ? skillsOf(u.id) : List.of();
+        return new AdminUserView(u.id, u.username, u.role, u.displayName,
+            Boolean.TRUE.equals(u.enabled), u.createdAt, skills, isWorker ? u.skillNote : null);
+    }
+
+    // 某账号的擅长类别（按字典序）。
+    public List<String> skillsOf(long userId) {
+        return skillMapper.selectList(new QueryWrapper<WorkerSkill>().eq("user_id", userId)).stream()
+            .map(s -> s.category)
+            .sorted()
+            .toList();
+    }
+
+    // 某账号的擅长补充说明（可空）。
+    public String skillNoteOf(long userId) {
+        AppUser u = userMapper.selectById(userId);
+        return u == null ? null : u.skillNote;
     }
 
     // 管理员：启用/禁用账号；不能禁用自己。
@@ -126,7 +165,7 @@ public class AuthService {
             .eq("id", userId)
             .set("enabled", enabled ? 1 : 0));
         user.enabled = enabled;
-        return new AdminUserView(user.id, user.username, user.role, user.displayName, enabled, user.createdAt);
+        return toView(user);
     }
 
     private AuthResponse openSession(AppUser user) {
@@ -134,7 +173,8 @@ public class AuthService {
         session.token = UUID.randomUUID().toString();
         session.userId = user.id;
         sessionMapper.insert(session);
-        return new AuthResponse(session.token, user.id, user.username, user.role, user.displayName);
+        return new AuthResponse(session.token, user.id, user.username, user.role,
+            user.displayName, skillsOf(user.id), user.skillNote);
     }
 
     private static String stripBearer(String header) {

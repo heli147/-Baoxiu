@@ -4,9 +4,11 @@ import com.example.dto.CreateOrderRequest;
 import com.example.dto.CreateReviewRequest;
 import com.example.dto.ProgressRequest;
 import com.example.entity.OrderEvent;
+import com.example.entity.OrderImage;
 import com.example.entity.OrderReview;
 import com.example.entity.WorkOrder;
 import com.example.security.AuthService;
+import com.example.service.ImageService;
 import com.example.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -16,6 +18,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 // 接口层：调用链入口 Controller → OrderService → OrderMapper → MySQL。
 @RestController
@@ -24,10 +27,12 @@ import org.springframework.web.bind.annotation.*;
 public class OrderController {
     private final OrderService service;
     private final AuthService auth;
+    private final ImageService images;
 
-    public OrderController(OrderService service, AuthService auth) {
+    public OrderController(OrderService service, AuthService auth, ImageService images) {
         this.service = service;
         this.auth = auth;
+        this.images = images;
     }
 
     @Tag(name = "学生报修")
@@ -118,6 +123,40 @@ public class OrderController {
     OrderReview reviewOf(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
                          @PathVariable("id") long id) {
         return service.reviewOf(auth.resolve(token), id);
+    }
+
+    @Tag(name = "学生报修")
+    @PostMapping("/{id}/images")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "报修学生上传工单现场照片（image/*，≤5MB）")
+    OrderImage uploadImage(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                           @PathVariable("id") long id,
+                           @RequestParam("file") MultipartFile file) {
+        return images.upload(auth.resolve(token), id, file);
+    }
+
+    @Tag(name = "工单通用")
+    @GetMapping("/{id}/images")
+    @Operation(summary = "查看工单照片列表（报修学生或当前负责人）")
+    List<OrderImage> imagesOf(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                              @PathVariable("id") long id) {
+        return images.list(auth.resolve(token), id);
+    }
+
+    @Tag(name = "学生报修")
+    @PostMapping("/{id}/cancel")
+    @Operation(summary = "学生取消本人未被接单的工单")
+    WorkOrder cancel(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                     @PathVariable("id") long id) {
+        return service.cancel(auth.resolve(token), id);
+    }
+
+    @Tag(name = "学生报修")
+    @PostMapping("/{id}/remind")
+    @Operation(summary = "学生催单：提醒当前负责人尽快处理")
+    WorkOrder remind(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                     @PathVariable("id") long id) {
+        return service.remind(auth.resolve(token), id);
     }
 
 }

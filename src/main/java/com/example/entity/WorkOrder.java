@@ -20,5 +20,5 @@ public class WorkOrder {
     public LocalDateTime updatedAt;
 
     public enum Category { ELECTRICAL, PLUMBING, AC, OTHER }
-    public enum Status { OPEN, ASSIGNED, IN_PROGRESS, DONE }
+    public enum Status { OPEN, ASSIGNED, IN_PROGRESS, DONE, CANCELLED }
 }

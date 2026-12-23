@@ -12,9 +12,10 @@ CREATE TABLE IF NOT EXISTS work_order (
     KEY idx_order_student (student_id),
     KEY idx_order_worker (worker_id),
     CONSTRAINT ck_order_category CHECK (category IN ('ELECTRICAL','PLUMBING','AC','OTHER')),
-    CONSTRAINT ck_order_status CHECK (status IN ('OPEN','ASSIGNED','IN_PROGRESS','DONE')),
+    CONSTRAINT ck_order_status CHECK (status IN ('OPEN','ASSIGNED','IN_PROGRESS','DONE','CANCELLED')),
     CONSTRAINT ck_order_worker CHECK (
-        (status = 'OPEN' AND worker_id IS NULL) OR (status <> 'OPEN' AND worker_id IS NOT NULL)
+        (status IN ('OPEN','CANCELLED') AND worker_id IS NULL)
+        OR (status NOT IN ('OPEN','CANCELLED') AND worker_id IS NOT NULL)
     )
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS order_event (
@@ -51,6 +52,7 @@ CREATE TABLE IF NOT EXISTS app_user (
     role VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     display_name VARCHAR(50) NOT NULL,
     enabled TINYINT(1) NOT NULL DEFAULT 1,
+    skill_note VARCHAR(100),
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     PRIMARY KEY (id),
     UNIQUE KEY uk_user_username (username),
@@ -69,3 +71,46 @@ CREATE TABLE IF NOT EXISTS user_session (
 -- 管理员账号由系统预置：admin / admin123
 INSERT IGNORE INTO app_user (username, password_hash, role, display_name)
 VALUES ('admin', 'bf6b5bdb74c79ece9fc0ad0ac9fb0359f9555d4f35a83b2e6ec69ae99e09603d', 'ADMIN', '管理员');
+
+CREATE TABLE IF NOT EXISTS order_image (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    order_id BIGINT NOT NULL,
+    uploader_id BIGINT NOT NULL,
+    file_name VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    content_type VARCHAR(50) NOT NULL,
+    size_bytes INT NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    KEY idx_image_order (order_id, id),
+    CONSTRAINT fk_image_order FOREIGN KEY (order_id) REFERENCES work_order(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notification (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    type VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    order_id BIGINT,
+    content VARCHAR(200) NOT NULL,
+    read_flag TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    KEY idx_notify_user (user_id, read_flag, id),
+    CONSTRAINT fk_notify_user FOREIGN KEY (user_id) REFERENCES app_user(id)
+) ENGINE=InnoDB;
+
+-- 约束幂等重建：每次启动先删后加，使旧库与新库收敛到含 CANCELLED 的新定义。
+ALTER TABLE work_order DROP CHECK ck_order_status;
+ALTER TABLE work_order ADD CONSTRAINT ck_order_status
+    CHECK (status IN ('OPEN','ASSIGNED','IN_PROGRESS','DONE','CANCELLED'));
+ALTER TABLE work_order DROP CHECK ck_order_worker;
+ALTER TABLE work_order ADD CONSTRAINT ck_order_worker CHECK (
+    (status IN ('OPEN','CANCELLED') AND worker_id IS NULL)
+    OR (status NOT IN ('OPEN','CANCELLED') AND worker_id IS NOT NULL));
+
+CREATE TABLE IF NOT EXISTS worker_skill (
+    user_id BIGINT NOT NULL,
+    category VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    PRIMARY KEY (user_id, category),
+    CONSTRAINT fk_skill_user FOREIGN KEY (user_id) REFERENCES app_user(id),
+    CONSTRAINT ck_skill_category CHECK (category IN ('ELECTRICAL','PLUMBING','AC','OTHER'))
+) ENGINE=InnoDB;

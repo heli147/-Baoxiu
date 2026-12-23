@@ -2,10 +2,12 @@ package com.example.controller;
 
 import com.example.dto.AdminOverview;
 import com.example.dto.AdminUserView;
+import com.example.dto.ReassignRequest;
 import com.example.dto.UserStatusRequest;
 import com.example.entity.WorkOrder;
 import com.example.security.AuthService;
 import com.example.service.AdminService;
+import com.example.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -21,10 +23,12 @@ import org.springframework.web.bind.annotation.*;
 public class AdminController {
     private final AdminService admin;
     private final AuthService auth;
+    private final OrderService orders;
 
-    public AdminController(AdminService admin, AuthService auth) {
+    public AdminController(AdminService admin, AuthService auth, OrderService orders) {
         this.admin = admin;
         this.auth = auth;
+        this.orders = orders;
     }
 
     @GetMapping("/overview")
@@ -53,6 +57,14 @@ public class AdminController {
                             @PathVariable("id") long id,
                             @Valid @RequestBody UserStatusRequest input) {
         return admin.setUserStatus(auth.resolve(token), id, input.enabled());
+    }
+
+    @PostMapping("/orders/{id}/reassign")
+    @Operation(summary = "改派工单负责人（仅已接单/维修中）")
+    WorkOrder reassign(@Parameter(hidden = true) @RequestHeader(name = "Authorization", required = false) String token,
+                       @PathVariable("id") long id,
+                       @Valid @RequestBody ReassignRequest input) {
+        return orders.reassign(auth.resolve(token), id, input.workerId());
     }
 
 }
