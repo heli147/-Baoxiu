@@ -6,11 +6,11 @@
 <title>宿舍报修系统 · 演示</title>
 <style>
   :root{
-    --bg:#0b0f19; --bg-glow1:rgba(56,110,255,.14); --bg-glow2:rgba(124,58,237,.12);
-    --surface:#121828; --surface-2:#171f33; --line:rgba(148,163,184,.14);
-    --ink:#e6edf6; --muted:#93a0b4;
+    --bg:#f6f8fc; --bg-glow1:rgba(56,110,255,.08); --bg-glow2:rgba(124,58,237,.07);
+    --surface:#ffffff; --surface-2:#f1f4fa; --line:rgba(15,23,42,.10);
+    --ink:#1d2637; --muted:#5c6b82;
     --primary:#4f7cff; --primary-2:#7c5cff; --success:#22c55e; --warning:#f59e0b;
-    --violet:#a78bfa; --danger:#ef4444; --radius:14px;
+    --violet:#7c5cff; --danger:#ef4444; --radius:14px;
   }
   *{box-sizing:border-box}
   html,body{min-height:100%}
@@ -24,13 +24,13 @@
     background-attachment:fixed;
   }
   ::-webkit-scrollbar{width:10px;height:10px}
-  ::-webkit-scrollbar-thumb{background:#2a3654;border-radius:8px}
+  ::-webkit-scrollbar-thumb{background:#c6cfe2;border-radius:8px}
   ::-webkit-scrollbar-track{background:transparent}
 
   header{
     position:sticky; top:0; z-index:10;
     display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
-    padding:14px 30px; background:rgba(11,15,25,.72); backdrop-filter:blur(12px);
+    padding:14px 30px; background:rgba(255,255,255,.82); backdrop-filter:blur(12px);
     border-bottom:1px solid var(--line);
   }
   .brand{display:flex;align-items:center;gap:12px}
@@ -49,13 +49,13 @@
   }
   select:focus,input:focus,textarea:focus{
     border-color:var(--primary);box-shadow:0 0 0 3px rgba(79,124,255,.18)}
-  input::placeholder,textarea::placeholder{color:#5c6b84}
+  input::placeholder,textarea::placeholder{color:#98a4b8}
   main{max-width:1100px;margin:26px auto 60px;padding:0 22px;display:grid;gap:18px}
 
   .card{
     background:linear-gradient(180deg, rgba(255,255,255,.02), transparent 38%), var(--surface);
     border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px;
-    box-shadow:0 10px 30px rgba(0,0,0,.28);
+    box-shadow:0 10px 30px rgba(15,23,42,.08);
   }
   .card h2{display:flex;align-items:center;justify-content:space-between;gap:10px;
     font-size:14.5px;margin:0 0 16px;letter-spacing:.3px}
@@ -73,28 +73,28 @@
     box-shadow:0 6px 16px rgba(79,124,255,.28);transition:.18s;font-size:13.5px}
   button:hover{filter:brightness(1.08);transform:translateY(-1px)}
   button:active{transform:none}
-  button.ghost{background:rgba(148,163,184,.1);color:var(--ink);box-shadow:none;border:1px solid var(--line)}
-  button.ghost:hover{background:rgba(148,163,184,.18)}
+  button.ghost{background:rgba(15,23,42,.05);color:var(--ink);box-shadow:none;border:1px solid var(--line)}
+  button.ghost:hover{background:rgba(15,23,42,.10)}
   button.small{padding:5px 12px;font-size:12px;border-radius:7px}
   button.tab.active{background:linear-gradient(135deg,var(--primary),var(--primary-2));color:#fff;border-color:transparent;box-shadow:0 6px 16px rgba(79,124,255,.28)}
 
   table{width:100%;border-collapse:collapse;font-size:13.5px}
   th{color:var(--muted);font-weight:500;text-align:left;padding:9px 10px;
     border-bottom:1px solid var(--line);white-space:nowrap;font-size:12.5px;letter-spacing:.3px}
-  td{padding:11px 10px;border-bottom:1px solid rgba(148,163,184,.08);vertical-align:middle}
+  td{padding:11px 10px;border-bottom:1px solid rgba(15,23,42,.06);vertical-align:middle}
   tbody tr{transition:background .12s}
   tbody tr:hover{background:rgba(79,124,255,.06)}
   tr:last-child td{border-bottom:none}
 
   .badge{display:inline-block;padding:2.5px 11px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:.2px}
-  .st-OPEN{background:rgba(79,124,255,.16);color:#8fb0ff}
-  .st-ASSIGNED{background:rgba(167,139,250,.16);color:#c4b0ff}
-  .st-IN_PROGRESS{background:rgba(245,158,11,.16);color:#fbbf5c}
-  .st-DONE{background:rgba(34,197,94,.16);color:#5ee08a}
-  .st-CANCELLED{background:rgba(148,163,184,.16);color:#94a3b8}
-  .role-STUDENT{background:rgba(79,124,255,.16);color:#8fb0ff}
-  .role-WORKER{background:rgba(249,115,22,.16);color:#ffb27a}
-  .role-ADMIN{background:rgba(239,68,68,.16);color:#ff9b9b}
+  .st-OPEN{background:rgba(79,124,255,.14);color:#2b5cd9}
+  .st-ASSIGNED{background:rgba(124,92,255,.14);color:#6d47d6}
+  .st-IN_PROGRESS{background:rgba(245,158,11,.16);color:#b06008}
+  .st-DONE{background:rgba(34,197,94,.14);color:#15803d}
+  .st-CANCELLED{background:rgba(100,116,139,.14);color:#5b6b82}
+  .role-STUDENT{background:rgba(79,124,255,.14);color:#2b5cd9}
+  .role-WORKER{background:rgba(249,115,22,.14);color:#c2410c}
+  .role-ADMIN{background:rgba(239,68,68,.14);color:#d92d2d}
 
   .hidden{display:none!important}
   .panel{display:grid;gap:18px}
@@ -102,7 +102,7 @@
   .muted{color:var(--muted);font-size:12px}
   .stats{display:flex;gap:34px;align-items:baseline}
   .stats .num{font-size:30px;font-weight:700;
-    background:linear-gradient(135deg,#8fb0ff,#c4b0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+    background:linear-gradient(135deg,#2b5cd9,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent}
   .stats .lbl{color:var(--muted);font-size:12px;margin-right:6px}
   .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px}
   .stat-box{background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px 14px}
@@ -125,13 +125,17 @@
   .ntf-item .meta{color:var(--muted);font-size:12px;margin-top:3px}
 
   /* 登录/注册 */
-  .auth-wrap{display:flex;justify-content:center;padding-top:28px}
-  .auth-card{width:100%;max-width:440px}
-  .auth-card h2{justify-content:center}
+  .auth-wrap{display:flex;justify-content:center;align-items:center;padding:6vh 22px 60px}
+  .auth-card{width:100%;max-width:560px;padding:38px 42px}
+  .auth-card h2{justify-content:center;font-size:20px;margin-bottom:24px}
   .auth-card h2::before{display:none}
+  .auth-card .grid-form{font-size:15px;grid-template-columns:88px 1fr;gap:18px 20px}
+  .auth-card input,.auth-card select{padding:12px 14px;font-size:15px}
+  .auth-card .grid-form button{justify-self:stretch;padding:12px 0;font-size:15px}
+  .auth-card .skill-checks{font-size:14px}
   .tabs{display:flex;gap:10px;margin-bottom:18px}
   .tabs .tab{flex:1}
-  .auth-hint{color:var(--muted);font-size:12px;line-height:1.7;margin-top:14px}
+  .auth-hint{color:var(--muted);font-size:13px;line-height:1.8;margin-top:18px}
 
   /* modal */
   .modal{position:fixed;inset:0;background:rgba(5,8,15,.66);backdrop-filter:blur(4px);
@@ -158,9 +162,9 @@
 
   /* toast */
   #toast{position:fixed;right:24px;bottom:24px;display:flex;flex-direction:column;gap:8px;z-index:99}
-  .toast{padding:11px 18px;border-radius:11px;color:#fff;font-size:13.5px;
+  .toast{padding:11px 18px;border-radius:11px;color:var(--ink);font-size:13.5px;
     background:var(--surface-2);border:1px solid var(--line);
-    box-shadow:0 12px 30px rgba(0,0,0,.45);animation:fadein .2s ease}
+    box-shadow:0 12px 30px rgba(15,23,42,.18);animation:fadein .2s ease}
   .toast.ok{border-left:3px solid var(--success)}
   .toast.err{border-left:3px solid var(--danger)}
   .toast.info{border-left:3px solid var(--primary)}
