@@ -25,6 +25,36 @@
 
 ---
 
+## 元气维修站与 AI 故障分析
+
+项目首页提供登录、注册、学生报修、维修员工作台和管理员工作台。学生在「新建报修」填写故障描述后，可以选传最多 3 张 JPG 或 PNG 照片（每张不超过 5 MB），再点「开始分析」。分析会给出初步判断、适用的安全自检和建议维修员现场检查的部位。照片只用于当次分析，提交报修仍使用原有工单接口。
+
+后端通过 HTTPS 调用兼容 OpenAI Chat Completions 的图文模型，请使用支持图片输入和 JSON 输出的模型。启动时会自动读取当前用户目录下的 `.dorm-repair/ai.properties`。本机已配置阿里云百炼北京地域的 `qwen3-vl-plus`，重启项目后生效。
+
+在另一台电脑配置百炼时，可在该本机文件中填写下列属性。密钥无需写入项目目录。
+
+```properties
+repair.ai.endpoint=https://<业务空间专属域名>/compatible-mode/v1/chat/completions
+repair.ai.model=qwen3-vl-plus
+repair.ai.api-key=<百炼 API Key>
+repair.ai.disable-thinking=true
+```
+
+没有本机配置文件时，也可在同一个 PowerShell 窗口配置环境变量并启动项目，或在 IDEA 运行配置中设置这些变量。例如使用 OpenAI 时，可设置下面三项。
+
+```powershell
+$env:REPAIR_AI_API_KEY = '<你的模型服务 API Key>'
+$env:REPAIR_AI_ENDPOINT = 'https://api.openai.com/v1/chat/completions'
+$env:REPAIR_AI_MODEL = 'gpt-4.1-mini'
+.\yjqd.cmd
+```
+
+密钥由 Spring Boot 读取。更换供应商时，将地址改为其完整的 Chat Completions 接口，模型改为该供应商的视觉模型标识。AI 接口仅接受学生账号的登录令牌。未配置密钥或分析服务异常时，学生可直接提交工单。照片和故障描述仅在主动点击分析时发送给配置的 AI 服务。
+
+接口为 `POST /api/repair-assistant`，请求使用 `multipart/form-data`，字段为 `category`、`description` 和可重复的 `photos`。
+
+---
+
 ## 一、项目简介与接口清单
 
 学生提交报修后生成工单（状态 `OPEN`）；维修员查看待接单工单并抢单（`OPEN → ASSIGNED`，同时记录负责人）；抢单成功的维修员负责开工（`ASSIGNED → IN_PROGRESS`）和完工（`IN_PROGRESS → DONE`）；学生和当前负责人可以查看工单的完整处理历史。两名维修员同时抢同一张工单时，系统保证只有唯一负责人。

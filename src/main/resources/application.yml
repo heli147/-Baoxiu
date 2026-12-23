@@ -2,6 +2,12 @@ server:
   address: 127.0.0.1
   port: 8080
 spring:
+  config:
+    import: "optional:file:${user.home}/.dorm-repair/ai.properties"
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 16MB
   datasource:
     url: "jdbc:mysql://127.0.0.1:3306/dorm_repair_day02?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai&sslMode=DISABLED&allowPublicKeyRetrieval=true"
     # 保留实验一实际使用的 MySQL 账号与密码（也可通过环境变量 DORM_DB_USER / DORM_DB_PASSWORD 覆盖）
@@ -37,3 +43,11 @@ springdoc:
     try-it-out-enabled: true
     filter: true
     persist-authorization: true
+
+# 地址填兼容 OpenAI Chat Completions 的完整 HTTPS 接口
+repair:
+  ai:
+    endpoint: "${REPAIR_AI_ENDPOINT:https://api.openai.com/v1/chat/completions}"
+    model: "${REPAIR_AI_MODEL:gpt-4.1-mini}"
+    api-key: "${REPAIR_AI_API_KEY:}"
+    disable-thinking: "${REPAIR_AI_DISABLE_THINKING:false}"
