@@ -12,7 +12,7 @@
 
 ## 快速开始（跑通实验二）
 
-> **一键启动**：直接双击项目根目录的 `一键启动.cmd`（自动检查 MySQL、切换到 JDK 17、启动整个项目并打开系统首页 `http://127.0.0.1:8080/`），等待浏览器自动弹出即可。也可以按下面步骤手动启动。
+> **一键启动**：直接双击项目根目录的 `yjqd.cmd`（自动检查 MySQL、切换到 JDK 17、启动整个项目并打开系统首页 `http://127.0.0.1:8080/`），等待浏览器自动弹出即可。也可以按下面步骤手动启动。
 
 1. 确认 MySQL 服务 `MySQL80` 正在运行（本机 `127.0.0.1:3306`）。
 2. 确认数据库 `dorm_repair_day02` 已存在且 `dorm_repair` 账号已获授权（本机已建好；换电脑见 5.1 的 SQL）。
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS order_event (
 ```text
 demo1/
 ├── pom.xml                                  Maven 配置（Spring Boot 3.5.8、MyBatis-Plus、springdoc、MySQL 驱动）
-├── 一键启动.cmd                             一键启动脚本（检查 MySQL/JDK17/Maven -> 启动整个项目 -> 自动打开系统首页）
+├── yjqd.cmd                             一键启动脚本（检查 MySQL/JDK17/Maven -> 启动整个项目 -> 自动打开系统首页）
 ├── README.md                                本文件（项目文档：启动、浏览器操作、数据库查看、排错）
 ├── 实验二-接口测试记录与思考.md              实验二测试记录、状态图说明、思考题解答
 ├── 实验一-接口测试记录与思考.md              实验一归档测试记录
@@ -209,7 +209,7 @@ MySQL：dorm_repair_day02.work_order / order_event
 
 ### 5.2 方式一：双击一键启动脚本（推荐，最省事）
 
-直接双击项目根目录的 **`一键启动.cmd`**，脚本会自动完成：
+直接双击项目根目录的 **`yjqd.cmd`**，脚本会自动完成：
 
 1. 检查 `MySQL80` 服务是否运行（未运行会尝试执行 `net start MySQL80`）；
 2. 自动定位 `%USERPROFILE%\.jdks\ms-17.*` 并切换 `JAVA_HOME` 为 JDK 17（不会用系统默认的 JDK 8）；
@@ -217,7 +217,7 @@ MySQL：dorm_repair_day02.work_order / order_event
 4. 等待 `/v3/api-docs` 返回接口后，自动在默认浏览器打开系统首页 **http://127.0.0.1:8080/**（接口文档仍在 http://127.0.0.1:8080/swagger-ui/index.html）；
 5. 若检测到服务已在运行，不会重复启动，直接打开系统首页；若 8080 被其他程序占用，会给出明确提示。
 
-> 启动窗口**不要关闭**（服务运行在该窗口中），按 `Ctrl+C` 或直接关闭窗口即可停止服务。如果只想启动不自动打开浏览器，可在命令行执行 `一键启动.cmd --no-browser`。
+> 启动窗口**不要关闭**（服务运行在该窗口中），按 `Ctrl+C` 或直接关闭窗口即可停止服务。如果只想启动不自动打开浏览器，可在命令行执行 `yjqd.cmd --no-browser`。
 
 ### 5.3 方式二：在 IDEA 中启动
 
@@ -279,7 +279,7 @@ Get-NetTCPConnection -LocalPort 8080 -State Listen
   Get-NetTCPConnection -LocalPort 8080 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
   ```
 
-> 同一时间只能有一个实例占用 8080。电脑重启后服务不会自动启动，直接双击项目根目录的 `一键启动.cmd` 即可（数据仍保存在 MySQL 中，不会丢失）。
+> 同一时间只能有一个实例占用 8080。电脑重启后服务不会自动启动，直接双击项目根目录的 `yjqd.cmd` 即可（数据仍保存在 MySQL 中，不会丢失）。
 
 ---
 
@@ -469,7 +469,7 @@ $env:MYSQL_PWD = 'DormRepair@2026'
 | 数据库脚本 | `src/main/resources/db/schema.sql`（应用自动执行）；`sql/day02-init.sql`（手工初始化/提交版） |
 | 状态流程图 | `docs/状态流程图.png`、`docs/状态流程图.svg` |
 | 完整四步历史 + 反例 + 并发测试记录与思考 | `实验二-接口测试记录与思考.md`；原始数据 `docs/day02-test-raw.json`；验收脚本 `docs/api-test-day02.py` |
-| 一键启动脚本 | `一键启动.cmd`（双击运行：检查 MySQL80 → 切换 JDK 17 → Maven 启动整个项目 → 自动打开系统首页 `http://127.0.0.1:8080/`；加 `--no-browser` 只启动不弹浏览器） |
+| 一键启动脚本 | `yjqd.cmd`（双击运行：检查 MySQL80 → 切换 JDK 17 → Maven 启动整个项目 → 自动打开系统首页 `http://127.0.0.1:8080/`；加 `--no-browser` 只启动不弹浏览器） |
 | 启动/浏览器操作文档 | 本文件 `README.md` |
 | 实验一备份（未改动） | `D:\Demo1\demo1-实验一备份`；`dorm_repair_day01` 数据库及实验一测试记录 `实验一-接口测试记录与思考.md` |
 
@@ -492,7 +492,7 @@ $env:MYSQL_PWD = 'DormRepair@2026'
 | IDEA 里启动报端口 8080 被占用 | 已有旧实例在运行：`Get-NetTCPConnection -LocalPort 8080 -State Listen \| ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }` 后再启动 |
 | 终端 `mvn` 报 Java 版本错误 / 语法不支持 | 系统默认是 JDK 8，按 5.4 先设置 `JAVA_HOME` 为 `C:\Users\27732\.jdks\ms-17.0.21.1` 并把它加入 `Path`；或直接用 5.2 的一键启动脚本 |
 | 终端 Maven 下载依赖卡住或报找不到插件 | 命令参数加引号：`'-Dmaven.repo.local=C:\Users\27732\.m2\repository'` |
-| 电脑重启后接口打不开 | 服务不会开机自启，双击 `一键启动.cmd`（或重新运行 `RepairApplication`）即可，数据库里的数据仍在 |
+| 电脑重启后接口打不开 | 服务不会开机自启，双击 `yjqd.cmd`（或重新运行 `RepairApplication`）即可，数据库里的数据仍在 |
 | 实验一旧接口还能用吗？ | 可以，`POST /api/orders`、`GET /api/orders/mine` 保持原路径与逻辑，并在 `dorm_repair_day02` 中回归通过 |
 | 历史 JSON 里没有 `orderId` | 正常，实体 `OrderEvent.orderId` 加了 `@JsonIgnore`，数据库 `order_event.order_id` 仍保存了工单编号 |
 | 想让数据库重新回到空库重测 | 执行 6.5 中的 `TRUNCATE TABLE order_event; TRUNCATE TABLE work_order;`（注意先关闭外键检查），再重新测试 |
@@ -534,7 +534,7 @@ $env:MYSQL_PWD = 'DormRepair@2026'
 
 ### 10.4 合并后启动与验证
 
-- 启动方式不变：运行 `RepairApplication` 或双击 `一键启动.cmd`；应用启动时自动执行 `classpath:db/schema.sql` 补建新表。
+- 启动方式不变：运行 `RepairApplication` 或双击 `yjqd.cmd`；应用启动时自动执行 `classpath:db/schema.sql` 补建新表。
 - 前端页面：`http://127.0.0.1:8080/`；接口文档：`http://127.0.0.1:8080/swagger-ui/index.html`。
 - 管理员登录：`admin / admin123`；学生、维修员可在页面注册后登录，或继续使用上面的 `X-Demo-Key` 课堂凭据。
 - 队友原始说明见 [`docs/队友仓库/README.md`](docs/队友仓库/README.md)。
