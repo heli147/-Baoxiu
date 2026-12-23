@@ -2,7 +2,10 @@ package com.example.controller;
 
 import com.example.dto.AuthResponse;
 import com.example.dto.LoginRequest;
+import com.example.dto.PasswordRequest;
+import com.example.dto.ProfileResponse;
 import com.example.dto.RegisterRequest;
+import com.example.dto.UpdateProfileRequest;
 import com.example.security.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -48,4 +51,17 @@ public class AuthController {
         return actor;
     }
 
+    @PutMapping("/profile")
+    @Operation(summary = "个人中心：修改显示名（维修员可同时更新擅长类别）")
+    ProfileResponse updateProfile(@Parameter(hidden = true) AuthService.Actor actor,
+                                  @Valid @RequestBody UpdateProfileRequest input) {
+        return auth.updateProfile(actor, input);
+    }
+
+    @PostMapping("/password")
+    @Operation(summary = "修改密码（校验原密码，成功后全部会话失效需重新登录）")
+    Map<String, Object> changePassword(@Parameter(hidden = true) AuthService.Actor actor,
+                                       @Valid @RequestBody PasswordRequest input) {
+        return auth.changePassword(actor, input);
+    }
 }

@@ -16,5 +16,6 @@ public class AppUser {
     public String role;
     public String displayName;
     public Boolean enabled;
+    public String skillNote;
     public LocalDateTime createdAt;
 }

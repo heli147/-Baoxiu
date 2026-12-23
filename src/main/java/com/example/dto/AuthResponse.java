@@ -1,3 +1,6 @@
 package com.example.dto;
 
-public record AuthResponse(String token, long userId, String username, String role, String displayName) {}
+import java.util.List;
+
+public record AuthResponse(String token, long userId, String username, String role,
+                           String displayName, List<String> skills, String skillNote) {}

@@ -1,6 +1,7 @@
 package com.example.controller;
 
 import com.example.dto.WorkerRating;
+import com.example.entity.WorkOrder;
 import com.example.security.AuthService;
 import com.example.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,9 +23,10 @@ public class WorkerController {
     }
 
     @GetMapping
-    @Operation(summary = "维修员评分榜（按平均分降序）")
-    List<WorkerRating> board(@Parameter(hidden = true) AuthService.Actor actor) {
-        return service.workerBoard();
+    @Operation(summary = "维修员评分榜（按平均分降序，可按擅长类别筛选）")
+    List<WorkerRating> board(@Parameter(hidden = true) AuthService.Actor actor,
+                             @RequestParam(required = false) WorkOrder.Category category) {
+        return service.workerBoard(category == null ? null : category.name());
     }
 
     @GetMapping("/{id}/rating")
@@ -32,5 +34,4 @@ public class WorkerController {
     WorkerRating rating(@Parameter(hidden = true) AuthService.Actor actor, @PathVariable("id") long id) {
         return service.workerRating(id);
     }
-
 }

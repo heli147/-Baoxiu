@@ -10,6 +10,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
@@ -40,6 +41,11 @@ public class ApiErrors {
     ResponseEntity<Map<String, Object>> badParameter(MethodArgumentTypeMismatchException error) {
         return ResponseEntity.badRequest()
             .body(Map.of("status", 400, "message", "参数格式不正确：" + error.getName()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<Map<String, Object>> tooLarge() {
+        return ResponseEntity.badRequest().body(Map.of("status", 400, "message", "上传文件超过 5MB 限制"));
     }
 
     // 兜底：Spring MVC 自带的 404/405 等异常按其自身状态码返回统一 JSON；其余未预期异常记录日志并返回 500。

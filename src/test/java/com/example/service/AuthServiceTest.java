@@ -7,6 +7,7 @@ import com.example.entity.AppUser;
 import com.example.entity.UserSession;
 import com.example.mapper.AppUserMapper;
 import com.example.mapper.UserSessionMapper;
+import com.example.mapper.WorkerSkillMapper;
 import com.example.security.AuthService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -35,12 +36,13 @@ import static org.mockito.Mockito.when;
 class AuthServiceTest {
     @Mock AppUserMapper userMapper;
     @Mock UserSessionMapper sessionMapper;
+    @Mock WorkerSkillMapper skillMapper;
 
     AuthService auth;
 
     @BeforeEach
     void setUp() {
-        auth = new AuthService(userMapper, sessionMapper, 24);
+        auth = new AuthService(userMapper, sessionMapper, skillMapper, 24);
     }
 
     @Test
@@ -51,7 +53,8 @@ class AuthServiceTest {
             return 1;
         });
 
-        AuthResponse res = auth.register(new RegisterRequest("xiaoming", "secret123", AuthService.Role.STUDENT, "小明"));
+        AuthResponse res = auth.register(new RegisterRequest(
+            "xiaoming", "secret123", AuthService.Role.STUDENT, "小明", null, null));
 
         ArgumentCaptor<AppUser> captor = ArgumentCaptor.forClass(AppUser.class);
         verify(userMapper).insert(captor.capture());
@@ -66,7 +69,8 @@ class AuthServiceTest {
     @Test
     void register_adminRole_rejected() {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-            () -> auth.register(new RegisterRequest("hacker", "secret123", AuthService.Role.ADMIN, "黑客")));
+            () -> auth.register(new RegisterRequest(
+                "hacker", "secret123", AuthService.Role.ADMIN, "黑客", null, null)));
         assertEquals(400, ex.getStatusCode().value());
         verify(userMapper, never()).insert(any(AppUser.class));
     }

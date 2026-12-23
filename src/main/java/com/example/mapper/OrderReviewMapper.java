@@ -1,11 +1,12 @@
 package com.example.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.example.dto.WorkerRating;
+import com.example.dto.WorkerRatingStat;
 import com.example.entity.OrderReview;
+import java.util.List;
 import java.util.Map;
-import org.apache.ibatis.annotations.ConstructorArgs;
 import org.apache.ibatis.annotations.Arg;
+import org.apache.ibatis.annotations.ConstructorArgs;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -27,7 +28,7 @@ public interface OrderReviewMapper extends BaseMapper<OrderReview> {
         @Arg(column = "reviewCount", javaType = long.class),
         @Arg(column = "averageRating", javaType = double.class)
     })
-    java.util.List<WorkerRating> aggregateByWorker();
+    List<WorkerRatingStat> aggregateByWorker();
 
     // 单个维修员的评价数与平均分（无评价时返回 0 / 0.0）。
     @Select("""
@@ -42,7 +43,7 @@ public interface OrderReviewMapper extends BaseMapper<OrderReview> {
         @Arg(column = "reviewCount", javaType = long.class),
         @Arg(column = "averageRating", javaType = double.class)
     })
-    WorkerRating aggregateForWorker(@Param("workerId") long workerId);
+    WorkerRatingStat aggregateForWorker(@Param("workerId") long workerId);
 
     // 管理端概览：评价总数与平均分，由数据库聚合，不再把全部评价行加载进内存。
     @Select("SELECT COUNT(*) AS total, COALESCE(AVG(rating), 0) AS avgRating FROM order_review")

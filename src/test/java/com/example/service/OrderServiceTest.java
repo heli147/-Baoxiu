@@ -1,11 +1,13 @@
 package com.example.service;
 
-import com.example.dto.CreateOrderRequest;
 import com.example.dto.CreateReviewRequest;
 import com.example.dto.WorkerRating;
+import com.example.dto.WorkerRatingStat;
 import com.example.entity.OrderEvent;
 import com.example.entity.OrderReview;
 import com.example.entity.WorkOrder;
+import com.example.mapper.AppUserMapper;
+import com.example.mapper.OrderCommentMapper;
 import com.example.mapper.OrderEventMapper;
 import com.example.mapper.OrderMapper;
 import com.example.mapper.OrderReviewMapper;
@@ -41,7 +43,10 @@ class OrderServiceTest {
     @Mock OrderMapper mapper;
     @Mock OrderEventMapper eventMapper;
     @Mock OrderReviewMapper reviewMapper;
+    @Mock OrderCommentMapper commentMapper;
     @Mock AuthService identity;
+    @Mock NotificationService notifications;
+    @Mock AppUserMapper userMapper;
 
     OrderService service;
 
@@ -51,7 +56,8 @@ class OrderServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrderService(mapper, eventMapper, reviewMapper, identity);
+        service = new OrderService(mapper, eventMapper, reviewMapper, commentMapper,
+            identity, notifications, userMapper);
     }
 
     private WorkOrder order(long id, long studentId, WorkOrder.Status status, Long workerId) {
@@ -185,11 +191,11 @@ class OrderServiceTest {
         when(identity.workers()).thenReturn(List.of(worker201, worker202,
             new AuthService.Actor(203, WORKER, "维修员 203")));
         when(reviewMapper.aggregateByWorker()).thenReturn(List.of(
-            new WorkerRating(201, 2, 4.25),
-            new WorkerRating(202, 1, 5.0)
+            new WorkerRatingStat(201, 2, 4.25),
+            new WorkerRatingStat(202, 1, 5.0)
         ));
 
-        List<WorkerRating> board = service.workerBoard();
+        List<WorkerRating> board = service.workerBoard(null);
 
         assertEquals(3, board.size());
         assertEquals(202, board.get(0).workerId());
@@ -202,7 +208,7 @@ class OrderServiceTest {
 
     @Test
     void workerRating_normalizesSingleWorker() {
-        when(reviewMapper.aggregateForWorker(201)).thenReturn(new WorkerRating(201, 3, 4.333));
+        when(reviewMapper.aggregateForWorker(201)).thenReturn(new WorkerRatingStat(201, 3, 4.333));
         WorkerRating rating = service.workerRating(201);
         assertEquals(3, rating.reviewCount());
         assertEquals(4.3, rating.averageRating());
