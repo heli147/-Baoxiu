@@ -229,15 +229,12 @@
             </div>
             <div class="card ai-card">
               <h3 class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>AI 故障分析</h3>
-              <p class="ai-desc">填好左侧故障描述后，可上传最多 3 张 JPG / PNG 照片，让 AI 给出初步判断、安全自检建议和维修检查重点；也可以直接提交报修。</p>
+              <p class="ai-desc">读取左侧填写的故障类别、故障描述和已选现场照片（最多取前 3 张 JPG / PNG），按固定模板给出故障分析、简单排查建议和安全提醒；也可以直接提交报修。</p>
               <div class="ai-upload">
-                <input type="file" id="aiPhotos" accept="image/jpeg,image/png" multiple hidden>
-                <button type="button" class="btn btn-ghost btn-sm" id="aiPhotoBtn"><svg class="ic"><use href="#i-image"/></svg>添加照片</button>
-                <small id="aiPhotoCount">未选择照片</small>
+                <span class="ai-source-badge" id="aiPhotoInfo">未选择照片 · 仅根据文字分析</span>
                 <img src="/repair-robot.svg" class="ai-robot" alt="">
               </div>
-              <div class="preview-grid ai-preview" id="aiPhotoList"></div>
-              <button type="button" class="btn btn-primary btn-block" id="analyzeBtn">✦ 开始分析</button>
+              <button type="button" class="btn btn-primary btn-block" id="analyzeBtn">✦ AI 分析故障</button>
               <p class="ai-status" id="aiStatus"></p>
               <div id="aiResult" class="ai-result hidden"></div>
             </div>

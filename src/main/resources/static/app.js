@@ -446,6 +446,7 @@ function addCreateFiles(fileList) {
 function renderPreview() {
   $('previewGrid').innerHTML = state.createFiles.map((it, i) =>
     `<div class="pv-item"><img src="${it.url}" alt="预览"><button type="button" onclick="removeCreateFile(${i})" aria-label="移除">${icon('x')}</button></div>`).join('');
+  document.dispatchEvent(new CustomEvent('create-files-changed', { detail: { files: state.createFiles.map(it => it.file) } }));
 }
 function removeCreateFile(i) {
   const it = state.createFiles[i];
