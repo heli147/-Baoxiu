@@ -55,10 +55,11 @@ DONE（已完成，未评价） → IN_PROGRESS（维修中，学生申请返修
 
 ### 界面风格
 
-- 浅色现代 SaaS 风格：白色卡片 + 淡灰蓝背景 + 蓝紫渐变主色，统一圆角、阴影与线性 SVG 图标
-- 三端独立侧边导航与工作台：学生（工作台 / 我要报修 / 我的报修 / 维修员榜）、维修员（工作台 / 待接池 / 我的任务 / 维修员榜）、管理员（数据看板 / 工单管理 / 账号管理）
-- 响应式布局：窄屏自动收起侧边栏为抽屉（顶部汉堡按钮），统计卡 / 图表 / 列表自适应列数
-- 详情弹窗、确认弹窗、星级评价、图片灯箱、Toast 提示、骨架屏加载态
+- 暖白 + 森林绿校园主题：以 `#faf7ef` 暖白为底色、深绿色为主色，搭配米白卡片、柔和阴影与线性 SVG 图标
+- 登录页与工作台使用校园宿舍实景图（`static/campus/*.webp`），水管 / 电路 / 空调 / 其他四类故障卡片各有对应场景配图
+- 三端工作台：学生（工作台 / 我要报修 / 我的报修 / 维修员榜）、维修员（工作台 / 待接池 / 我的任务 / 维修员榜）、管理员（数据看板 / 工单管理 / 账号管理）
+- 响应式布局：窄屏自动收起导航为抽屉，统计卡 / 图表 / 列表自适应列数
+- 详情弹窗、确认弹窗、星级评价、图片灯箱、Toast 提示、骨架屏加载态；AI 报修助手结果在宽弹窗中按两列卡片展示
 
 ## 技术栈
 
@@ -104,6 +105,12 @@ DONE（已完成，未评价） → IN_PROGRESS（维修中，学生申请返修
 
 5. **登录**：管理员使用预置账号 `admin / admin123`（登录页可点「一键填入」）；学生与维修员在页面注册后即可使用。
 
+6. **演示维修员（可选）**：执行 `sql/demo-workers.sql` 可添加 4 个维修员账号，密码均为 `worker123`：
+   - `worker02` 李师傅（电路、其他）
+   - `worker03` 王师傅（空调、电路）
+   - `worker04` 赵师傅（水管、其他）
+   - `worker05` 陈师傅（水管、空调）
+
 > 服务默认绑定 `127.0.0.1:8080`，仅本机可访问；如需局域网演示请修改 `application.yml` 中的 `server.address`。
 
 ## 接口清单
@@ -136,6 +143,7 @@ DONE（已完成，未评价） → IN_PROGRESS（维修中，学生申请返修
 | POST | `/api/orders/{id}/reopen` | 申请返修（仅报修学生本人、DONE 且未评价，可带 `note`） |
 | POST | `/api/orders/{id}/comments` | 发表工单留言（学生本人 / 当前负责人 / 管理员） |
 | GET | `/api/orders/{id}/comments` | 查看工单留言列表 |
+| POST | `/api/repair-assistant` | AI 报修助手（`multipart/form-data`：`category`、`description`、可重复 `photos`，仅学生可用） |
 
 ### 维修员作业
 
@@ -146,7 +154,7 @@ DONE（已完成，未评价） → IN_PROGRESS（维修中，学生申请返修
 | POST | `/api/orders/{id}/claim` | 抢单 |
 | POST | `/api/orders/{id}/start` | 开工 |
 | POST | `/api/orders/{id}/finish` | 完工（需先上传照片：DONE 后接口不再接受上传） |
-| GET | `/api/workers` | 维修员评分榜（按平均分降序，可按 `category` 筛选） |
+| GET | `/api/workers` | 维修员评分榜（有评价优先 → 平均分降序 → 同分评价数多者优先 → 编号升序，可按 `category` 筛选） |
 | GET | `/api/workers/{id}/rating` | 单个维修员评分统计（含显示名、擅长类别、补充说明） |
 
 ### 工单通用
@@ -196,7 +204,7 @@ DONE（已完成，未评价） → IN_PROGRESS（维修中，学生申请返修
 | `app_user` | 账号：用户名唯一、角色 CHECK（STUDENT / WORKER / ADMIN）、启用开关 |
 | `user_session` | 登录会话令牌 |
 
-> 旧库升级：`schema.sql` 末尾包含幂等迁移（基于 `information_schema` 判断），启动时自动为 `work_order` 补充 `priority` / `contact_phone` / `expect_time` 列并创建 `order_comment` 表。
+> 旧库升级：`schema.sql` 末尾包含幂等迁移（基于 `information_schema` 判断），启动时自动为 `work_order` 补充 `priority` / `contact_phone` / `expect_time` 列、为 `app_user` 补充 `skill_note` 列，创建 `order_comment` / `order_image` / `notification` / `worker_skill` 等新表，并补齐 `idx_order_status`、`idx_session_created` 索引。`sql/day02-init.sql` 是包含建库、账号授权与完整表结构的初始化脚本。
 
 ## 项目结构
 
@@ -204,6 +212,11 @@ DONE（已完成，未评价） → IN_PROGRESS（维修中，学生申请返修
 demo1
 ├── pom.xml
 ├── README.md
+├── yjqd.cmd                              # Windows 一键启动脚本（检查 MySQL、定位 JDK17、启动并打开首页）
+├── sql/
+│   ├── day02-init.sql                    # 完整建库与初始化脚本
+│   └── demo-workers.sql                  # 演示维修员种子数据（worker02–worker05，可重复执行）
+├── docs/design/wireframes/               # 设计线框图
 ├── 实验一-报修提交与查询-测试记录.md
 ├── 实验二-抢单与进度跟踪-测试记录.md
 └── src/main
@@ -224,10 +237,11 @@ demo1
         ├── db/schema.sql                 # 建表、预置管理员与幂等迁移（启动时自动执行）
         └── static
             ├── index.html                # 页面骨架 + SVG 图标库
-            ├── app.css                   # 设计系统（浅色主题、组件样式、响应式）
+            ├── app.css                   # 设计系统（暖白森林绿校园主题、组件样式、响应式）
             ├── app.js                    # 单页应用逻辑（状态管理、API 封装、各页面渲染）
-            ├── repair-assistant.js       # 报修页 AI 故障分析交互
-            └── repair-robot.svg          # AI 故障分析卡片装饰图标
+            ├── repair-assistant.js       # 报修页 AI 报修助手交互（入口 + 宽弹窗结果）
+            ├── repair-robot.svg          # AI 报修助手装饰图标
+            └── campus/                   # 校园宿舍 / 水电 / 空调 / 其他场景配图（webp）
 ```
 
 上传的照片保存在运行目录的 `uploads/`（可用 `app.upload-dir` 配置为绝对路径），已加入 `.gitignore`。
@@ -251,6 +265,11 @@ demo1
 - 配置：启动时读取 `${user.home}/.dorm-repair/ai.properties`（可选），也可通过环境变量 `REPAIR_AI_API_KEY`、`REPAIR_AI_ENDPOINT`、`REPAIR_AI_MODEL`、`REPAIR_AI_DISABLE_THINKING` 配置；未配置或服务异常时不影响正常报修。
 - 安全：描述中出现冒烟、焦味、火花、漏电、燃气泄漏等风险词会直接返回安全提示；照片仅用于当次分析，不落盘。
 
+### 维修员榜排序与演示账号
+
+- 评分榜排序规则：**有评价的维修员优先 → 平均分从高到低 → 同分时评价数多者优先 → 仍相同按账号编号升序**；学生提交评价后刷新榜单即可看到最新排名。
+- `sql/demo-workers.sql` 提供 4 个演示维修员（`worker02` 李师傅、`worker03` 王师傅、`worker04` 赵师傅、`worker05` 陈师傅，密码均为 `worker123`），并预设各自擅长类别；与已有的 `work01`、演示维修员一起参与排序和类别筛选。
+
 ### 优化项
 
 - **安全**：密码使用 BCrypt 加盐哈希，兼容旧版 `SHA-256(username:password)` 并在首次登录成功后自动升级；登录令牌默认 24 小时过期（`auth.session.ttl-hours`），过期自动清理；课堂凭据可通过 `demo.classroom.enabled` 关闭。
@@ -258,7 +277,7 @@ demo1
 - **结构**：`ActorArgumentResolver` 统一注入当前登录身份（`Authorization: Bearer <token>` 优先，`X-Demo-Key` 兼容课堂验收）；参数类型错误统一返回 400 JSON。
 - **工程化**：19 个单元测试（`mvn test`），`yjqd.cmd` 一键启动并自动打开首页。
 
-> 旧版「元气维修站」线框图仍保存在 `docs/design/wireframes/`；新的浅色 SaaS 三端工作台已覆盖原单页界面并接入 AI 故障分析卡片。
+> 旧版「元气维修站」线框图仍保存在 `docs/design/wireframes/`；当前界面采用暖白 + 森林绿校园主题，使用 `static/campus/` 下的宿舍实景图，并已接入 AI 报修助手与维修员评分榜排序。
 
 ## 说明
 

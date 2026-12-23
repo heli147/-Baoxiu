@@ -15,23 +15,20 @@
   const aiModalReanalyze = byId('aiModalReanalyze');
   if (!analyzeBtn || !status || !desc || !catPick || !photoInfo || !openResultBtn || !aiModal || !aiModalBody) return;
 
-  const PRIORITY_META = {
-    ROUTINE: {
-      badge: '可先简单排查',
-      latest: '已生成分析 · 可先简单排查',
-      hint: '部分小问题可能通过安全自查解决；未解决请直接提交报修。'
-    },
-    URGENT: {
-      badge: '建议尽快报修',
-      latest: '已生成分析 · 建议尽快报修',
-      hint: '请勿自行拆修，尽快提交报修并联系值班维修。'
-    },
-    STOP: {
-      badge: '请勿自行处理',
-      latest: '已生成分析 · 请先确保安全',
-      hint: '先远离故障设备，按安全提醒处理并立即联系宿管或值班维修。'
-    }
+  const applyBtn = byId('aiApply');
+  const priorities = {
+    ROUTINE: { value: 'NORMAL', label: '普通', title: '建议按普通工单报修' },
+    URGENT: { value: 'URGENT', label: '紧急', title: '请尽快报修并联系值班维修' },
+    STOP: { value: 'CRITICAL', label: '特急', title: '可能存在安全风险，请立即联系宿管或值班维修' }
   };
+  const categoryHints = {
+    PLUMBING: '可补充具体漏水位置、持续时间和影响范围',
+    ELECTRICAL: '可补充插座或灯具的位置、出现异常的时间',
+    AC: '可补充滴水位置、异常声音或面板提示',
+    OTHER: '可补充物品名称、具体位置和故障现象'
+  };
+  let trigger;
+  let photoUrls = [];
 
   let files = [];
   let pending = null;
@@ -47,29 +44,37 @@
   };
 
   const aiImages = () => files.filter(isAiImage).slice(0, 3);
-  const metaOf = priority => PRIORITY_META[priority] || { badge: '初步判断', latest: '已生成分析', hint: '结果仅供参考，请以现场检查和维修人员判断为准。' };
+  function clearPreview() {
+    photoUrls.forEach(url => URL.revokeObjectURL(url));
+    photoUrls = [];
+  }
 
   function updatePhotoInfo() {
     const all = files.length;
     const supported = files.filter(isAiImage).length;
     if (!all) {
-      photoInfo.textContent = '未选择照片 · 仅根据文字分析';
+      photoInfo.textContent = '仅文字 · 可附 3 张 JPG / PNG';
     } else if (!supported) {
       photoInfo.textContent = `已选 ${all} 张照片 · AI 仅支持 JPG / PNG，本次按文字分析`;
     } else if (supported > 3) {
-      photoInfo.textContent = `左侧共 ${all} 张 · AI 读取前 3 张 JPG / PNG`;
+      photoInfo.textContent = `已选 ${all} 张 · AI 读取前 3 张 JPG / PNG`;
     } else {
-      photoInfo.textContent = `将使用左侧 ${supported} 张照片一起分析`;
+      photoInfo.textContent = `文字 + ${supported} 张照片 · 最多 3 张`;
     }
   }
 
   function resetAnalyzeButton() {
+    aiModalReanalyze.disabled = false;
     analyzeBtn.disabled = false;
-    analyzeBtn.textContent = currentAdvice ? '↻ 重新分析' : '✦ AI 分析故障';
+    analyzeBtn.textContent = currentAdvice ? '重新分析' : '分析并生成草稿';
   }
 
   function openModal() {
+    if (aiModal.classList.contains('hidden')) trigger = document.activeElement;
     aiModal.classList.remove('hidden');
+    byId('appView').inert = true;
+    aiModalBody.scrollTop = 0;
+    aiModalClose.focus();
     document.body.style.overflow = 'hidden';
   }
 
@@ -80,6 +85,8 @@
       resetAnalyzeButton();
     }
     aiModal.classList.add('hidden');
+    byId('appView').inert = false;
+    trigger?.focus({ preventScroll: true });
     document.body.style.overflow = '';
   }
 
@@ -87,7 +94,9 @@
     currentAdvice = null;
     currentPhotoCount = 0;
     openResultBtn.classList.add('hidden');
-    latestTitle.textContent = '已生成分析';
+    clearPreview();
+    applyBtn.classList.add('hidden');
+    latestTitle.textContent = '';
     aiModalBody.replaceChildren();
     aiModalSub.textContent = '结果仅供参考，请以现场检查和维修人员判断为准';
   }
@@ -115,54 +124,106 @@
   });
   updatePhotoInfo();
 
-  function listHtml(items, fallback) {
-    const list = Array.isArray(items) && items.length ? items : fallback;
-    return list.map(item => `<li>${esc(item)}</li>`).join('');
+  function bullets(items) {
+    return '<ul>' + items.map(text => `<li>${esc(text)}</li>`).join('') + '</ul>';
   }
 
-  function checksHtml(checks, priority) {
-    if (Array.isArray(checks) && checks.length) {
-      return '<ol class="ai-check-list">' + checks.map(item =>
-        `<li><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></li>`).join('') + '</ol>';
-    }
-    return `<p class="ai-empty">${priority === 'ROUTINE'
-      ? '暂时没有适合自行操作的排查项，请直接提交报修并等待维修员处理。'
-      : '当前情况不建议自行排查，请直接提交报修并等待维修员处理。'}</p>`;
+  function draftText(advice) {
+    const original = desc.value.trim();
+    const request = advice.priority === 'STOP' ? '疑似存在安全隐患，请尽快安排专业人员到场确认。'
+      : advice.priority === 'URGENT' ? '请尽快安排上门检查。' : '请安排上门检查。';
+    const note = files.length ? '已附现场照片。' : '';
+    const extra = note + request;
+    if (original.endsWith(extra) || original.length + extra.length + 1 > desc.maxLength) return original;
+    return original + '\n' + extra;
+  }
+
+  function syncFormContext() {
+    byId('aiRoom').textContent = byId('fRoom').value.trim() || '宿舍号待填写';
+    const option = byId('aiRaisePriority');
+    if (!option) return;
+    const inputs = [...document.querySelectorAll('#priPick input')];
+    const current = inputs.findIndex(input => input.checked);
+    const suggested = inputs.findIndex(input => input.value === option.value);
+    option.closest('label').hidden = suggested <= current;
+    option.disabled = suggested <= current;
+    byId('aiChosenPriority').textContent = inputs[current].nextElementSibling.querySelector('b').textContent;
   }
 
   function showAdvice(advice) {
-    const meta = metaOf(advice.priority);
-    const source = advice.source === 'safety' ? '安全提示' : 'AI 初步分析';
-    aiModalSub.textContent = `${source} · 结果仅供参考${currentPhotoCount ? ` · 结合 ${currentPhotoCount} 张现场照片` : ' · 仅根据文字描述'}`;
-    const risks = Array.isArray(advice.risks) && advice.risks.length
-      ? advice.risks
-      : ['处理前先远离故障设备，不要湿手触碰电器或自行拆修。'];
-    const stopBanner = advice.priority === 'STOP'
-      ? '<div class="ai-stop-banner"><svg class="ic"><use href="#i-shield"/></svg><div><b>请先确保安全，不要自行处理</b><span>请远离故障设备，必要时先撤离并联系宿管或值班维修。</span></div></div>'
-      : '';
-    aiModalBody.innerHTML = `${stopBanner}
-      <section class="ai-verdict priority-${esc(advice.priority)}">
-        <span class="advice-badge">${meta.badge}</span>
-        <p>${meta.hint}</p>
+    const meta = priorities[advice.priority];
+    const stop = advice.priority === 'STOP';
+    const safety = advice.source === 'safety';
+    const category = catPick.querySelector('input:checked').value;
+    const source = safety ? '文字触发安全提醒 · 未分析照片'
+      : currentPhotoCount ? `AI 初判 · 描述和 ${currentPhotoCount} 张照片` : 'AI 初判 · 仅根据描述';
+    aiModalSub.textContent = source + ' · 以现场检查为准';
+    const photos = safety ? [] : aiImages();
+    photoUrls = photos.map(file => URL.createObjectURL(file));
+    const checks = advice.priority === 'ROUTINE' && advice.checks?.length
+      ? `<section class="ai-checks"><h4>可以先确认</h4><ol>${advice.checks.map(item =>
+          `<li><b>${esc(item.title)}</b> ${esc(item.detail)}</li>`).join('')}</ol></section>` : '';
+    aiModalBody.innerHTML = `
+      <section class="ai-verdict priority-${advice.priority}">
+        <h4>${icon(stop ? 'shield' : 'info')}${meta.title}</h4>
+        ${stop ? '' : `<p>${esc(advice.summary)}</p>`}
+        ${advice.risks?.length ? bullets(advice.risks) : ''}
       </section>
-      <div class="ai-advice-cols">
-        <div class="ai-advice-col">
-          <section class="ai-panel"><h4><span class="ai-step-no">1</span>故障分析</h4><p>${esc(advice.summary)}</p></section>
-          <section class="ai-panel"><h4><span class="ai-step-no">2</span>可能原因</h4><ul>${listHtml(advice.causes, ['具体原因需要现场进一步确认'])}</ul></section>
+      <section class="ai-ticket">
+        <div class="ai-ticket-head">
+          <h4>${icon('edit')}报修草稿</h4>
+          <span class="badge pri-${meta.value}">建议${meta.label}</span>
         </div>
-        <div class="ai-advice-col">
-          <section class="ai-panel"><h4><span class="ai-step-no">3</span>先做这几步简单排查</h4>${checksHtml(advice.checks, advice.priority)}</section>
-          <section class="ai-panel risk-panel"><h4><span class="ai-step-no">4</span>安全提醒 · 规避风险</h4><ul>${listHtml(risks)}</ul></section>
+        <div class="ai-context">
+          <span class="category-art" data-category="${esc(category)}"></span>
+          <div><b>${CATEGORY[category].label}报修</b>
+            <small><span id="aiRoom"></span> · 当前<span id="aiChosenPriority"></span></small>
+          </div>
+          <div class="ai-photos">${photoUrls.map((url,i) =>
+            `<img src="${url}" alt="现场照片 ${i+1}">`).join('')}</div>
         </div>
-      </div>
-      <details class="ai-panel ai-tech-panel">
-        <summary>
-          <span class="ai-tech-title"><span class="ai-step-no">5</span>给维修员的提示</span>
-          <span class="ai-tech-toggle"></span>
-        </summary>
+        <label for="aiDraft">故障描述 <small id="aiCounter"></small></label>
+        <textarea id="aiDraft" rows="3" maxlength="${desc.maxLength}" required></textarea>
+        <small>${categoryHints[category]}。请核对后填入。</small>
+        <label class="ai-priority"><input type="checkbox" id="aiRaisePriority" value="${meta.value}" checked>同时将紧急程度调至「${meta.label}」</label>
+      </section>
+      ${checks}
+      <details class="ai-notes">
+        <summary>${stop ? '维修员到场后需确认的事项' : '可能原因与维修建议'}</summary>
+        ${!stop && advice.causes?.length ? bullets(advice.causes) : ''}
         <p>${esc(advice.technician)}</p>
       </details>`;
+    const draft = byId('aiDraft');
+    draft.value = draftText(advice);
+    function updateDraft() {
+      byId('aiCounter').textContent = `${draft.value.length} / ${desc.maxLength}`;
+      applyBtn.disabled = !draft.value.trim() || draft.value.length > desc.maxLength;
+    }
+    draft.oninput = updateDraft;
+    updateDraft();
+    syncFormContext();
+    applyBtn.classList.remove('hidden');
+    aiModalBody.scrollTop = 0;
   }
+
+  applyBtn.onclick = () => {
+    const draft = byId('aiDraft');
+    if (!currentAdvice || !draft?.value.trim() || draft.value.length > desc.maxLength) return;
+    syncFormContext();
+    const option = byId('aiRaisePriority');
+    if (option.checked && !option.disabled) {
+      const radio = document.querySelector(`#priPick input[value="${option.value}"]`);
+      radio.checked = true;
+      radio.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    desc.value = draft.value.trim();
+    updateDescriptionCount();
+    closeModal();
+    latestTitle.textContent = '查看上次分析 · 建议' + priorities[currentAdvice.priority].label;
+    status.textContent = '已填入草稿，请核对后手动提交。';
+    const room = byId('fRoom');
+    (room.value.trim() ? desc : room).focus();
+  };
 
   function renderLoading(photoCount) {
     aiModalSub.textContent = photoCount
@@ -170,7 +231,7 @@
       : '正在根据文字描述分析…';
     aiModalBody.innerHTML = `<div class="ai-modal-loading">
       <div class="ai-loading-title"><span class="ai-spinner"></span>AI 正在分析故障</div>
-      <p class="ai-loading-hint">通常需要几秒，请稍候；也可以关闭弹窗继续填写报修。</p>
+      <p class="ai-loading-hint">返回表单将停止本次分析。</p>
       <div class="modal-loading">
         <div class="skeleton" style="height:22px;width:42%"></div>
         <div class="skeleton" style="height:58px"></div>
@@ -190,7 +251,8 @@
   }
 
   function showLatest(advice) {
-    latestTitle.textContent = metaOf(advice.priority).latest;
+    latestTitle.textContent = '建议' + priorities[advice.priority].label + '报修';
+    openResultBtn.dataset.level = advice.priority;
     openResultBtn.classList.remove('hidden');
   }
 
@@ -198,7 +260,7 @@
     const description = desc.value.trim();
     if (!description) {
       closeModal();
-      status.textContent = '请先在左侧填写故障描述。';
+      status.textContent = '请先填写故障描述。';
       desc.focus();
       return;
     }
@@ -211,8 +273,8 @@
     form.append('description', description);
     photos.forEach(file => form.append('photos', file));
 
-    currentAdvice = null;
-    currentPhotoCount = photos.length;
+    clearAdvice();
+    aiModalReanalyze.disabled = true;
     openResultBtn.classList.add('hidden');
     status.textContent = '';
     renderLoading(photos.length);
@@ -225,15 +287,19 @@
     try {
       const advice = await window.api('/api/repair-assistant', { method: 'POST', body: form, signal: request.signal });
       if (pending !== request) return;
-      pending = null;
+      if (!Object.hasOwn(priorities, advice.priority)) {
+        throw new Error('无法识别分析结果，请重试。');
+      }
       currentAdvice = advice;
       currentPhotoCount = photos.length;
       showAdvice(advice);
       showLatest(advice);
+      pending = null;
       resetAnalyzeButton();
     } catch (error) {
       if (pending !== request) return;
       pending = null;
+      clearAdvice();
       resetAnalyzeButton();
       renderError(error.message);
     }
@@ -251,7 +317,7 @@
   });
   openResultBtn.onclick = () => {
     if (!currentAdvice) return;
-    showAdvice(currentAdvice);
+    syncFormContext();
     openModal();
   };
 })();

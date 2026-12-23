@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>宿舍报修系统 · DormCare</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cpath d='M16 34l16-14 16 14v14a2 2 0 0 1-2 2H18a2 2 0 0 1-2-2z' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M28 50V38h8v12' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23e4ecd9'/%3E%3Cpath d='M10 30 32 10l22 20M17 26v24m30-24v24' fill='none' stroke='%23366848' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M32 48 21 37c-7-8 5-14 11-6 6-8 18-2 11 6z' fill='%23edbf42'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -12,6 +12,7 @@
 <!-- ===== SVG 图标库 ===== -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></symbol>
+  <symbol id="i-dormcare" viewBox="0 0 48 42"><path d="M3 23 24 4l21 19M8 19v18m32-18v18" stroke-width="4.8"/><path d="M24 37 16 29c-5-6 3-11 8-5 5-6 13-1 8 5z" fill="#efc34c" stroke="#dbad36" stroke-width=".7"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M8.5 12.5 7 21l5-3 5 3-1.5-8.5"/></symbol>
@@ -56,13 +57,10 @@
 
 <!-- ===== 登录 / 注册 ===== -->
 <div id="authView" class="auth-view">
-  <div class="auth-blob b1"></div>
-  <div class="auth-blob b2"></div>
-  <div class="auth-blob b3"></div>
   <div class="auth-shell">
     <section class="auth-hero">
       <div class="hero-brand">
-        <span class="brand-logo"><svg class="ic"><use href="#i-wrench"/></svg></span>
+        <span class="brand-logo"><svg class="ic"><use href="#i-dormcare"/></svg></span>
         <span>DormCare · 宿舍报修</span>
       </div>
       <h1>校园报修一件事<br><span>从提交到评价，全程透明</span></h1>
@@ -77,6 +75,10 @@
     </section>
 
     <section class="auth-panel">
+      <div class="hero-brand auth-mobile-brand">
+        <span class="brand-logo" aria-hidden="true"><svg class="ic"><use href="#i-dormcare"/></svg></span>
+        <span>DormCare · 宿舍报修</span>
+      </div>
       <div class="auth-tabs" id="authTabs">
         <button type="button" class="active" data-tab="login">登录</button>
         <button type="button" data-tab="register">注册账号</button>
@@ -121,49 +123,49 @@
         <button class="btn btn-primary btn-lg btn-block" type="submit">注册并登录</button>
       </form>
 
-      <div class="demo-box">
-        <div><b>演示账号</b><span>管理员 admin / admin123</span></div>
-        <button type="button" class="btn btn-soft btn-sm" id="fillAdmin">一键填入</button>
-      </div>
+      <section class="demo-box" id="demoAccounts" aria-labelledby="demoAccountsTitle">
+        <div class="demo-row">
+          <div class="demo-identity">
+            <h2 id="demoAccountsTitle">演示账号</h2>
+            <span>管理员 <code class="demo-user">admin</code> / <code class="demo-pass">admin123</code></span>
+          </div>
+          <button type="button" class="btn btn-soft btn-sm" data-demo-fill aria-label="一键填入管理员账号">一键填入</button>
+        </div>
+      </section>
     </section>
   </div>
 </div>
 
 <!-- ===== 应用主体 ===== -->
 <div id="appView" class="app-view hidden">
-  <aside class="sidebar" id="sidebar">
-    <div class="side-brand">
-      <span class="brand-logo"><svg class="ic"><use href="#i-wrench"/></svg></span>
-      <div><b>宿舍报修</b><small>DormCare 服务平台</small></div>
+  <header class="topbar">
+    <div class="site-brand">
+      <span class="brand-logo" aria-hidden="true"><svg class="ic"><use href="#i-dormcare"/></svg></span>
+      <b>DormCare</b>
+      <span id="topUserRole" class="site-context"></span>
     </div>
-    <nav class="side-nav" id="sideNav"></nav>
-    <div class="side-foot">
-      <button class="side-profile" type="button" onclick="openProfile()">
-        <span class="avatar" id="sideAvatar">?</span>
-        <span class="side-user-txt"><b id="sideUserName">-</b><small id="sideUserRole">-</small></span>
-        <svg class="ic"><use href="#i-edit"/></svg>
+    <nav class="site-nav" id="siteNav" aria-label="主导航"></nav>
+    <div class="topbar-right">
+      <button class="icon-btn bell-btn" id="bellBtn" type="button" onclick="openNotif()" aria-label="通知">
+        <svg class="ic"><use href="#i-bell"/></svg><span id="bellCount" class="bell-count hidden">0</span>
       </button>
-      <button class="side-logout" type="button" id="logoutBtn"><svg class="ic"><use href="#i-logout"/></svg>退出登录</button>
+      <details class="account-menu" id="accountMenu">
+        <summary class="user-chip" aria-label="账号菜单">
+          <span class="avatar" id="topAvatar" aria-hidden="true">?</span>
+          <b id="topUserName">-</b>
+          <svg class="ic account-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </summary>
+        <div class="account-actions">
+          <button type="button" onclick="openProfile()"><svg class="ic"><use href="#i-user"/></svg>个人中心</button>
+          <button type="button" id="logoutBtn"><svg class="ic"><use href="#i-logout"/></svg>退出登录</button>
+        </div>
+      </details>
     </div>
-  </aside>
-  <div class="side-mask" id="sideMask" onclick="toggleSidebar(false)"></div>
+  </header>
 
   <div class="main">
-    <header class="topbar">
-      <button class="icon-btn menu-btn" type="button" onclick="toggleSidebar(true)" aria-label="菜单"><svg class="ic"><use href="#i-menu"/></svg></button>
-      <div class="topbar-title"><h1 id="pageTitle">工作台</h1><p id="pageSub"></p></div>
-      <div class="topbar-right">
-        <button class="icon-btn bell-btn" id="bellBtn" type="button" onclick="openNotif()" aria-label="通知">
-          <svg class="ic"><use href="#i-bell"/></svg><span id="bellCount" class="bell-count hidden">0</span>
-        </button>
-        <button class="user-chip" type="button" onclick="openProfile()">
-          <span class="avatar" id="topAvatar">?</span>
-          <span class="uc-txt"><b id="topUserName">-</b><small id="topUserRole">-</small></span>
-        </button>
-      </div>
-    </header>
-
     <main class="content">
+      <div class="page-heading"><h1 id="pageTitle">工作台</h1><p id="pageSub"></p></div>
       <!-- 学生工作台 -->
       <section id="page-student-home" class="page hidden"></section>
 
@@ -231,17 +233,17 @@
               </ol>
             </details>
             <div class="card ai-card">
-              <h3 class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>AI 故障分析</h3>
-              <p class="ai-desc">读取左侧故障描述与已选现场照片（最多前 3 张 JPG / PNG），生成故障分析、简单排查与安全提醒。</p>
+              <h3 class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>AI 报修助手</h3>
+              <p class="ai-desc">根据故障描述和照片判断紧急程度，帮你整理一份可编辑的报修单。</p>
               <div class="ai-upload">
                 <span class="ai-source-badge" id="aiPhotoInfo">未选择照片 · 仅根据文字分析</span>
                 <img src="/repair-robot.svg" class="ai-robot" alt="">
               </div>
-              <button type="button" class="btn btn-primary btn-block" id="analyzeBtn">✦ AI 分析故障</button>
-              <p class="ai-status" id="aiStatus"></p>
+              <button type="button" class="btn btn-primary btn-block" id="analyzeBtn">分析并生成草稿</button>
+              <p class="ai-status" role="status" id="aiStatus"></p>
               <button type="button" class="ai-latest hidden" id="openAiResultBtn">
-                <span class="ai-latest-ic"><svg class="ic"><use href="#i-check"/></svg></span>
-                <span class="ai-latest-text"><b id="aiLatestTitle">已生成分析</b><small>点击查看完整建议</small></span>
+                <span class="ai-latest-ic"><svg class="ic"><use href="#i-list"/></svg></span>
+                <span class="ai-latest-text"><b id="aiLatestTitle"></b><small>查看建议和报修草稿</small></span>
                 <svg class="ic ai-latest-arrow"><use href="#i-chevron-right"/></svg>
               </button>
             </div>
@@ -375,7 +377,7 @@
   <div class="modal-box ai-modal-box">
     <div class="modal-head ai-modal-head">
       <div>
-        <h3 id="aiModalTitle">AI 故障分析</h3>
+        <h3 id="aiModalTitle"><svg class="ic"><use href="#i-sparkles"/></svg>AI 报修助手</h3>
         <p class="modal-sub" id="aiModalSub">结果仅供参考，请以现场检查和维修人员判断为准</p>
       </div>
       <button class="modal-close" type="button" id="aiModalClose" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
@@ -383,7 +385,8 @@
     <div class="ai-modal-body" id="aiModalBody"></div>
     <div class="modal-foot ai-modal-foot">
       <button class="btn btn-ghost" type="button" id="aiModalReanalyze"><svg class="ic"><use href="#i-refresh"/></svg>重新分析</button>
-      <button class="btn btn-primary" type="button" id="aiModalCloseBtn">关闭，继续填写</button>
+      <button class="btn btn-ghost" type="button" id="aiModalCloseBtn">返回表单</button>
+      <button class="btn btn-primary hidden" type="button" id="aiApply">填入报修单</button>
     </div>
   </div>
 </div>

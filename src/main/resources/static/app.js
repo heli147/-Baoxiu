@@ -4,10 +4,10 @@
 
 /* ---------- 常量配置 ---------- */
 const CATEGORY = {
-  PLUMBING:   { label: '水管', icon: 'droplet', color: '#0891b2', bg: '#e0f2fe' },
-  ELECTRICAL: { label: '电路', icon: 'zap',     color: '#d97706', bg: '#fef3c7' },
-  AC:         { label: '空调', icon: 'wind',    color: '#2563eb', bg: '#e0e7ff' },
-  OTHER:      { label: '其他', icon: 'box',     color: '#7c3aed', bg: '#ede9fe' }
+  PLUMBING:   { label: '水管', icon: 'droplet', color: '#446b43', bg: '#eaf2dd' },
+  ELECTRICAL: { label: '电路', icon: 'zap',     color: '#915615', bg: '#fcf3d5' },
+  AC:         { label: '空调', icon: 'wind',    color: '#36627a', bg: '#e0eef3' },
+  OTHER:      { label: '其他', icon: 'box',     color: '#86534c', bg: '#faeae4' }
 };
 const PRIORITY = {
   NORMAL:   { label: '普通', icon: 'clock' },
@@ -46,7 +46,7 @@ const NOTIF_META = {
 const MENUS = {
   STUDENT: [
     { id: 'student-home',   label: '工作台',   icon: 'home' },
-    { id: 'create',         label: '我要报修', icon: 'plus' },
+    { id: 'create',         label: '我要报修', icon: 'wrench' },
     { id: 'student-orders', label: '我的报修', icon: 'list' },
     { id: 'board',          label: '维修员榜', icon: 'award' }
   ],
@@ -66,7 +66,7 @@ const PAGE_META = {
   'student-home':   ['工作台', '查看你的报修进展与快捷入口'],
   'create':         ['我要报修', '填写故障信息，提交后维修员会尽快抢单'],
   'student-orders': ['我的报修', '跟踪每一张报修单的处理进度'],
-  'board':          ['维修员榜', '看看哪位师傅服务最好'],
+  'board':          ['维修员榜', '按平均分从高到低排序 · 同分时评价数多者优先'],
   'worker-home':    ['工作台', '今天的任务与评分一目了然'],
   'worker-pool':    ['待接池', '紧急工单优先展示，先到先得'],
   'worker-tasks':   ['我的任务', '开工、完工与现场照片上传'],
@@ -259,8 +259,10 @@ function doLogoutLocal() {
   showAuth();
 }
 function showAuth() {
+  resetCreateForm();
   $('appView').classList.add('hidden');
   $('authView').classList.remove('hidden');
+  $('accountMenu').open = false;
   $('modal').classList.add('hidden');
   closeNotif();
   document.body.style.overflow = '';
@@ -268,36 +270,34 @@ function showAuth() {
 function renderNav() {
   if (!state.user) return;
   const items = MENUS[state.user.role] || [];
-  $('sideNav').innerHTML = items.map(m =>
-    `<button type="button" class="${state.page === m.id ? 'active' : ''}" onclick="navigate('${m.id}')">${icon(m.icon)}<span>${m.label}</span></button>`
+  $('siteNav').innerHTML = items.map(m =>
+    `<button type="button" data-page="${m.id}" ${state.page === m.id ? 'aria-current="page"' : ''} onclick="navigate('${m.id}')">${icon(m.icon)}<span>${m.label}</span></button>`
   ).join('');
 }
 function renderUserChrome() {
   const u = state.user; if (!u) return;
   const display = u.displayName || u.username;
   const roleLbl = ROLE_LABEL[u.role] || u.role;
-  setAvatar($('sideAvatar'), display, 34);
-  setAvatar($('topAvatar'), display, 34);
-  $('sideUserName').textContent = display;
-  $('sideUserRole').textContent = roleLbl + ' · ' + u.username;
+  setAvatar($('topAvatar'), display, 38);
   $('topUserName').textContent = display;
-  $('topUserRole').textContent = roleLbl;
+  $('topUserRole').textContent = '宿舍报修系统 · ' + (u.role === 'ADMIN' ? '管理后台' : roleLbl + '工作台');
   renderNav();
-}
-function toggleSidebar(open) {
-  $('sidebar').classList.toggle('open', open);
-  $('sideMask').classList.toggle('show', open);
 }
 async function navigate(pageId) {
   state.page = pageId;
+  $('appView').dataset.page = pageId;
   const meta = PAGE_META[pageId] || ['', ''];
   $('pageTitle').textContent = meta[0];
   $('pageSub').textContent = meta[1];
   document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
   const el = $('page-' + pageId);
   if (el) el.classList.remove('hidden');
-  renderNav();
-  toggleSidebar(false);
+  $('siteNav').querySelectorAll('button').forEach(button => {
+    if (button.dataset.page === pageId) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  $('accountMenu').open = false;
+  window.scrollTo(0, 0);
   try {
     const loader = LOADERS[pageId];
     if (loader) await loader();
@@ -363,58 +363,88 @@ function segTabs(defs, current, fnName) {
 }
 
 /* ---------- 学生：工作台 ---------- */
+function studentHomeOrderRow(o) {
+  const category = Object.hasOwn(CATEGORY, o.category) ? o.category : 'OTHER';
+  const [title, ...lines] = String(o.description || '').trim().split(/\r?\n+/);
+  const summary = lines.join(' ').trim();
+  const badge = o.status === 'DONE' && !o.reviewed
+    ? `<span class="badge st-REVIEW">${icon('star')}待评价</span>`
+    : statusBadge(o.status);
+  return `<tr>
+    <th scope="row">
+      <div class="recent-repair">
+        <span class="category-art" data-category="${category}" aria-hidden="true">${icon(CATEGORY[category].icon)}</span>
+        <div class="recent-copy">
+          <strong title="${esc(o.description)}">${esc(title || CATEGORY[category].label)}</strong>
+          ${summary ? `<small>${esc(summary)}</small>` : ''}
+        </div>
+      </div>
+    </th>
+    <td class="recent-location"><span>${icon('pin')}${esc(o.room)}</span></td>
+    <td class="recent-date"><time datetime="${esc(o.createdAt)}">${esc(fmtTime(o.createdAt))}</time></td>
+    <td class="recent-status">${badge} ${priorityBadge(o.priority)}</td>
+    <td class="recent-action"><button class="btn btn-sm btn-ghost" type="button" onclick="showDetail(${Number(o.id)})">查看详情 ${icon('chevron-right')}</button></td>
+  </tr>`;
+}
+
 async function loadStudentHome() {
   const page = $('page-student-home');
-  page.innerHTML = `<div class="skeleton" style="height:104px;border-radius:20px"></div><div class="stat-grid">${'<div class="skeleton" style="height:80px"></div>'.repeat(4)}</div>`;
-  const [mine, board] = await Promise.all([api('/api/orders/mine'), api('/api/workers')]);
-  state.mine = mine; state.board = board;
+  page.innerHTML = `<div class="skeleton campus-hero" aria-label="正在加载工作台"></div>`;
+  const mine = await api('/api/orders/mine');
+  state.mine = mine;
   const display = state.user.displayName || state.user.username;
-  const total = mine.length;
   const processing = mine.filter(o => ['OPEN', 'ASSIGNED', 'IN_PROGRESS'].includes(o.status)).length;
   const done = mine.filter(o => o.status === 'DONE').length;
   const toReview = mine.filter(o => o.status === 'DONE' && !o.reviewed).length;
   const recent = mine.slice(0, 4);
-  const quick = Object.entries(CATEGORY).map(([k, c]) =>
-    `<button class="quick-cat" type="button" onclick="goCreate('${k}')"><i class="cat-ic" style="--c:${c.color};--b:${c.bg}">${icon(c.icon)}</i><span>${c.label}</span></button>`).join('');
+  const quick = Object.entries(CATEGORY).map(([key, category]) =>
+    `<button class="repair-shortcut" data-category="${key}" type="button" onclick="goCreate('${key}')">
+      <span class="category-art" data-category="${key}" aria-hidden="true">${icon(category.icon)}</span>
+      <span>${category.label}</span>
+    </button>`).join('');
+  const progress = processing ? `你有 <b>${processing}</b> 个报修正在处理中` : '目前没有进行中的报修';
   page.innerHTML = `
-    <div class="hero-card">
-      <div>
-        <h2>${greeting()}，${esc(display)}</h2>
-        <p>${processing
-          ? `你有 <b>${processing}</b> 个报修正在处理中${toReview ? `，另有 <b>${toReview}</b> 个已完成工单等待评价` : '，进度可在「我的报修」中随时查看'}`
-          : (toReview ? `有 <b>${toReview}</b> 个已完成工单等待你的评价` : '目前没有进行中的报修，遇到问题随时提交报修单')}</p>
+    <section class="campus-hero" aria-labelledby="student-greeting">
+      <div class="campus-greeting">
+        <h1 id="student-greeting">${greeting()}，<span>${esc(display)}</span></h1>
+        <p>${icon('wrench')}<span>${progress}</span></p>
+        <button class="btn btn-primary campus-create" type="button" onclick="goCreate('')">${icon('plus')}我要报修</button>
       </div>
-      <div class="hero-actions"><button class="btn btn-hero btn-lg" type="button" onclick="goCreate('')">${icon('plus')}我要报修</button></div>
-    </div>
-    <div class="stat-grid">
-      ${statCard('list', 'ic-blue', '我的报修', total, '全部提交记录', "gotoStudentOrders('ALL')")}
-      ${statCard('wrench', 'ic-amber', '处理中', processing, '待接单 / 已接单 / 维修中', "gotoStudentOrders('IN_PROGRESS')")}
-      ${statCard('check', 'ic-green', '已完成', done, '等待验收评价', "gotoStudentOrders('DONE')")}
-      ${statCard('star', 'ic-violet', '待评价', toReview, toReview ? '五星好评鼓励一下师傅' : '全部已评价', "gotoStudentOrders('DONE')")}
-    </div>
-    <div class="grid-2">
-      <div class="card">
-        <h3 class="card-title">最近报修<span class="sub">最新 ${recent.length} 条</span>
-          <span class="right"><button class="btn btn-ghost btn-sm" type="button" onclick="navigate('student-orders')">查看全部 ${icon('chevron-right')}</button></span></h3>
-        ${recent.length
-          ? `<div class="order-list">${recent.map(o => orderCardHtml(o, 'STUDENT')).join('')}</div>`
+    </section>
+    <div class="campus-body">
+      <div class="repair-shortcuts" role="group" aria-label="快捷报修">${quick}</div>
+      <section class="campus-recent" aria-labelledby="student-recent">
+        <div class="campus-section-head">
+          <h2 id="student-recent">${icon('list')}<span>近期报修</span></h2>
+          <button class="btn btn-sm btn-ghost see-orders" type="button" onclick="gotoStudentOrders('ALL')">查看全部 ${icon('arrow-right')}</button>
+        </div>
+        <div class="recent-orders">
+          ${recent.length ? `
+            <table aria-labelledby="student-recent">
+              <thead><tr><th scope="col">报修内容</th><th scope="col">宿舍房间</th><th scope="col">提交时间</th><th scope="col">当前状态</th><th scope="col">操作</th></tr></thead>
+              <tbody>${recent.map(studentHomeOrderRow).join('')}</tbody>
+            </table>`
           : emptyHtml('list', '还没有报修记录', '提交第一张报修单，维修员会尽快响应', '立即报修', "goCreate('')")}
-      </div>
-      <div class="stack">
-        <div class="card">
-          <h3 class="card-title">快捷报修<span class="sub">选择类别直接提交</span></h3>
-          <div class="quick-cats">${quick}</div>
         </div>
-        <div class="card tip-card">
-          <h3 class="card-title">${icon('sparkles')}报修小贴士</h3>
-          <ul class="tips">
-            <li>填写宿舍楼栋与房间号，师傅上门更快</li>
-            <li>上传现场照片，问题一次说清楚</li>
-            <li>师傅开工 / 完工都会收到站内通知</li>
-            <li>完工后可在详情里留言、评价或申请返修</li>
-          </ul>
+      </section>
+      <section class="campus-overview" aria-labelledby="student-overview">
+        <h2 id="student-overview" class="card-title">报修概览</h2>
+        <div class="stat-grid">
+          ${statCard('list', 'ic-blue', '我的报修', mine.length, '全部提交记录', "gotoStudentOrders('ALL')")}
+          ${statCard('wrench', 'ic-amber', '处理中', processing, '待接单 / 已接单 / 维修中', "gotoStudentOrders('IN_PROGRESS')")}
+          ${statCard('check', 'ic-green', '已完成', done, '查看已完成记录', "gotoStudentOrders('DONE')")}
+          ${statCard('star', 'ic-violet', '待评价', toReview, toReview ? '查看完工记录并评价' : '暂无待评价工单', "gotoStudentOrders('DONE')")}
         </div>
-      </div>
+      </section>
+      <details class="card fold-card tip-card">
+        <summary class="fold-summary"><span class="card-title">${icon('sparkles')}报修小贴士</span>${icon('chevron-right', 'fold-chevron')}</summary>
+        <ul class="tips">
+          <li>填写宿舍楼栋与房间号，师傅上门更快</li>
+          <li>上传现场照片，问题一次说清楚</li>
+          <li>师傅开工或完工时，都会收到站内通知</li>
+          <li>完工后可在详情里留言、评价或申请返修</li>
+        </ul>
+      </details>
     </div>`;
 }
 function gotoStudentOrders(filter) {
@@ -427,7 +457,10 @@ async function goCreate(cat) {
   await navigate('create');
   if (cat) {
     const r = document.querySelector(`#catPick input[value="${cat}"]`);
-    if (r) r.checked = true;
+    if (r && !r.checked) {
+      r.checked = true;
+      r.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   }
   const room = $('fRoom');
   if (room) room.focus();
@@ -453,12 +486,16 @@ function removeCreateFile(i) {
   if (it) { URL.revokeObjectURL(it.url); state.createFiles.splice(i, 1); }
   renderPreview();
 }
+function updateDescriptionCount() {
+  const field = $('fDesc');
+  $('fDescCount').textContent = `${field.value.length} / ${field.maxLength}`;
+}
 function resetCreateForm() {
   $('createForm').reset();
   state.createFiles.forEach(it => URL.revokeObjectURL(it.url));
   state.createFiles = [];
   renderPreview();
-  $('fDescCount').textContent = '0 / 500';
+  updateDescriptionCount();
   const first = document.querySelector('#catPick input[value="PLUMBING"]'); if (first) first.checked = true;
   const normal = document.querySelector('#priPick input[value="NORMAL"]'); if (normal) normal.checked = true;
   document.dispatchEvent(new CustomEvent('repair:reset'));
@@ -492,6 +529,7 @@ async function submitCreateForm() {
     navigate('student-orders');
   } catch (e) {
     toast(e.message, 'err');
+  } finally {
     if (btn) btn.disabled = false;
   }
 }
@@ -590,7 +628,7 @@ function showReviewForm(id) {
 async function submitReview(id) {
   try {
     await api(`/api/orders/${id}/review`, { method: 'POST', body: JSON.stringify({ rating: state.reviewStar, comment: ($('rvComment').value || '').trim() || null }) });
-    closeModal(); toast('评价成功，感谢你的反馈');
+    closeModal(); toast('评价成功，维修员榜已按最新评分排序');
     reloadCurrentPage(); refreshUnread();
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -1313,6 +1351,7 @@ function closeNotif() {
 function openProfile() {
   const u = state.user;
   if (!u) return;
+  $('accountMenu').open = false;
   const isWorker = u.role === 'WORKER';
   const skills = u.skills || [];
   openModal(`${modalHeader('个人中心', '@' + esc(u.username) + ' · ' + (ROLE_LABEL[u.role] || u.role))}
@@ -1418,9 +1457,12 @@ function bindEvents() {
   document.querySelectorAll('input[name="rgRole"]').forEach(r => {
     r.addEventListener('change', () => $('rgWorkerBox').classList.toggle('hidden', r.value !== 'WORKER' || !r.checked));
   });
-  $('fillAdmin').addEventListener('click', () => {
+  $('demoAccounts').addEventListener('click', e => {
+    const row = e.target.closest('button[data-demo-fill]')?.closest('.demo-row');
+    if (!row) return;
     switchAuthTab('login');
-    $('liUser').value = 'admin'; $('liPass').value = 'admin123';
+    $('liUser').value = row.querySelector('.demo-user').textContent;
+    $('liPass').value = row.querySelector('.demo-pass').textContent;
     $('liUser').focus();
   });
   $('loginForm').addEventListener('submit', async e => {
@@ -1456,7 +1498,7 @@ function bindEvents() {
 
   // 报修表单
   $('createForm').addEventListener('submit', e => { e.preventDefault(); submitCreateForm(); });
-  $('fDesc').addEventListener('input', () => { $('fDescCount').textContent = `${$('fDesc').value.length} / 500`; });
+  $('fDesc').addEventListener('input', updateDescriptionCount);
   $('fImages').addEventListener('change', e => { addCreateFiles(e.target.files); e.target.value = ''; });
   const dz = $('dropzone');
   dz.addEventListener('click', () => $('fImages').click());
@@ -1478,8 +1520,17 @@ function bindEvents() {
   // 弹窗 / 抽屉 / 灯箱关闭
   $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   $('lightbox').addEventListener('click', e => { if (e.target.id !== 'lightboxImg') closeLightbox(); });
+  document.addEventListener('click', e => {
+    const accountMenu = $('accountMenu');
+    if (!accountMenu.contains(e.target)) accountMenu.open = false;
+  });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { closeModal(); closeNotif(); closeLightbox(); toggleSidebar(false); }
+    if (e.key === 'Escape') {
+      const accountMenu = $('accountMenu');
+      if (accountMenu.open) accountMenu.querySelector('summary').focus();
+      accountMenu.open = false;
+      closeModal(); closeNotif(); closeLightbox();
+    }
   });
   setInterval(() => refreshUnread(), 30000);
 }
