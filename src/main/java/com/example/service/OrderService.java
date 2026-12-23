@@ -132,14 +132,17 @@ public class OrderService {
         return find(id);
     }
 
-    // 维修员评分榜：评价统计由一条聚合 SQL 查出，再按平均分降序（无评价排后面）；可按擅长类别筛选。
+    // 维修员评分榜：评价统计由一条聚合 SQL 查出，再按最新评价排序：
+    // 有评价优先 → 平均分高优先 → 同分时评价数多优先 → 仍相同按编号升序；可按擅长类别筛选。
     public List<WorkerRating> workerBoard(String category) {
         Map<Long, WorkerRatingStat> stats = reviewMapper.aggregateByWorker().stream()
             .collect(Collectors.toMap(WorkerRatingStat::workerId, r -> r, (a, b) -> a));
         return identity.workers().stream()
             .map(w -> buildRating(w.id(), w.name(), stats.get(w.id())))
             .filter(w -> category == null || category.isBlank() || w.skills().contains(category))
-            .sorted(Comparator.comparingDouble(WorkerRating::averageRating).reversed()
+            .sorted(Comparator.comparing((WorkerRating w) -> w.reviewCount() > 0).reversed()
+                .thenComparing(Comparator.comparingDouble(WorkerRating::averageRating).reversed())
+                .thenComparing(Comparator.comparingLong(WorkerRating::reviewCount).reversed())
                 .thenComparingLong(WorkerRating::workerId))
             .toList();
     }

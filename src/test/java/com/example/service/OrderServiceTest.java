@@ -187,23 +187,27 @@ class OrderServiceTest {
     }
 
     @Test
-    void workerBoard_usesAggregateAndSortsByAverageDesc() {
+    void workerBoard_sortsByRatingThenReviewCountAndUnreviewedLast() {
         when(identity.workers()).thenReturn(List.of(worker201, worker202,
-            new AuthService.Actor(203, WORKER, "维修员 203")));
+            new AuthService.Actor(203, WORKER, "维修员 203"),
+            new AuthService.Actor(204, WORKER, "维修员 204")));
         when(reviewMapper.aggregateByWorker()).thenReturn(List.of(
             new WorkerRatingStat(201, 2, 4.25),
-            new WorkerRatingStat(202, 1, 5.0)
+            new WorkerRatingStat(202, 1, 5.0),
+            new WorkerRatingStat(204, 3, 5.0)
         ));
 
         List<WorkerRating> board = service.workerBoard(null);
 
-        assertEquals(3, board.size());
-        assertEquals(202, board.get(0).workerId());
-        assertEquals(5.0, board.get(0).averageRating());
-        assertEquals(201, board.get(1).workerId());
-        assertEquals(4.3, board.get(1).averageRating());
-        assertEquals(203, board.get(2).workerId());
-        assertEquals(0, board.get(2).reviewCount());
+        assertEquals(4, board.size());
+        // 同为 5.0 分时，评价数多的 204 排在 202 前；有评价的排在无评价的 203 前。
+        assertEquals(204, board.get(0).workerId());
+        assertEquals(3, board.get(0).reviewCount());
+        assertEquals(202, board.get(1).workerId());
+        assertEquals(201, board.get(2).workerId());
+        assertEquals(4.3, board.get(2).averageRating());
+        assertEquals(203, board.get(3).workerId());
+        assertEquals(0, board.get(3).reviewCount());
     }
 
     @Test
