@@ -23,11 +23,11 @@ public class DispatchScheduler {
                 LOG.warn("工单 {} 调度失败，下轮重试", order.id, error);
             }
         }
-        for (var order : dispatch.retryableManualOrders()) {
+        for (var order : dispatch.dueAlerts()) {
             try {
-                dispatch.retryManual(order.id);
+                dispatch.processAlerts(order.id);
             } catch (RuntimeException error) {
-                LOG.warn("工单 {} 暂未恢复自动调度，下轮重试", order.id, error);
+                LOG.warn("工单 {} 告警处理失败，下轮重试", order.id, error);
             }
         }
     }

@@ -944,3 +944,48 @@ tbody tr:last-child td{border-bottom:none}
 .dispatch-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 8px; }
 .dispatch-metrics span { padding: 9px 10px; border-radius: 8px; background: #fff3e3; color: #78350f; font-size: 13px; }
 .dispatch-metrics b { display: block; margin-top: 3px; font-size: 17px; }
+
+/* 调度中心和三端调度反馈 */
+.dispatch-center-head, .dispatch-center-actions, .dispatch-pages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dispatch-center-head { justify-content: space-between; align-items: flex-end; margin-bottom: 16px; }
+.dispatch-center-head .field { width: min(300px, 100%); }
+.dispatch-center-list { display: grid; gap: 12px; }
+.dispatch-center-row .oc-top { display: flex; flex-wrap: wrap; gap: 8px; }
+.dispatch-center-row p { margin: 8px 0; overflow-wrap: anywhere; }
+.dispatch-center-actions { margin-top: 12px; }
+.dispatch-pages { margin-top: 16px; justify-content: center; }
+.dispatch-timing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.worker-offers { margin-top: 16px; }
+.dispatch-guidance {
+  padding: 10px 14px;
+  margin: 12px 0;
+  border: 1px solid #eed6af;
+  border-radius: 12px;
+  background: #fff6e3;
+  color: #714812;
+}
+.dispatch-guidance p { margin: 4px 0; }
+@media (max-width: 420px) {
+  .dispatch-timing-grid { grid-template-columns: 1fr; }
+}
+
+.dispatch-offer-description { margin: 12px 0 6px; overflow-wrap: anywhere; }
+@media (max-width: 1280px) {
+  .app-view[data-role="ADMIN"] .site-context { display: none; }
+  .app-view[data-role="ADMIN"] .site-nav { gap: 6px; }
+}
+@media (max-width: 480px) {
+  .app-view[data-role="ADMIN"] .site-nav { gap: 2px; }
+  .app-view[data-role="ADMIN"] .site-nav button { flex-direction: column; gap: 2px; font-size: 11px; }
+}
+
+.ntf-item.unread[data-notice-type="URGENT_FOCUS"] { background: #fff0ec; box-shadow: inset 4px 0 #bf432d; }
+.ntf-item.unread[data-notice-type="URGENT_FOCUS"] .ntf-content { color: #8f2818; font-weight: 700; }
+.ntf-item.unread[data-notice-type="URGENT_FOCUS"] .ntf-dot { background: #bf432d; }
+.ntf-item.unread[data-notice-type="NORMAL_TIMEOUT"] { background: #fff7e6; }
+.toast.focus { background: #952f20; color: white; }

@@ -312,6 +312,21 @@
 
       <!-- 管理员数据看板 -->
       <section id="page-admin-dash" class="page hidden"></section>
+      <section id="page-admin-dispatch" class="page hidden">
+        <div class="dispatch-center-head">
+          <label class="field"><span>调度状态</span>
+            <select id="dispatchFilter" onchange="setDispatchFilter(this.value)">
+              <option value="">全部待调度及特急处理中</option>
+              <option value="OFFERED">待确认</option>
+              <option value="RETRY">自动重试</option>
+              <option value="INTERVENTION">需人工协助</option>
+              <option value="CRITICAL">特急工单</option>
+            </select>
+          </label>
+          <button class="btn btn-soft" type="button" onclick="editDispatchTiming()">调度设置</button>
+        </div>
+        <div id="dispatchCenterContent"></div>
+      </section>
 
       <!-- 管理员工单管理 -->
       <section id="page-admin-orders" class="page hidden">

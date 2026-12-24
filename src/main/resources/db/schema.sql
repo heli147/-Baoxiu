@@ -284,3 +284,35 @@ DEALLOCATE PREPARE stmt_dispatch;
 -- 旧版未接单的其他工单没有具体技能，等待管理员补录。
 UPDATE work_order SET dispatch_state='MANUAL'
 WHERE category='OTHER' AND skill_id IS NULL AND status='OPEN' AND dispatch_state IS NULL;
+SET @ddl_dispatch := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='work_order' AND COLUMN_NAME='next_dispatch_at'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN next_dispatch_at DATETIME(6) NULL');
+PREPARE stmt_dispatch FROM @ddl_dispatch;
+EXECUTE stmt_dispatch;
+DEALLOCATE PREPARE stmt_dispatch;
+
+SET @ddl_dispatch := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='work_order' AND COLUMN_NAME='dispatch_started_at'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN dispatch_started_at DATETIME(6) NULL');
+PREPARE stmt_dispatch FROM @ddl_dispatch;
+EXECUTE stmt_dispatch;
+DEALLOCATE PREPARE stmt_dispatch;
+
+SET @ddl_dispatch := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='work_order' AND COLUMN_NAME='dispatch_paused'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN dispatch_paused TINYINT(1) NOT NULL DEFAULT 0');
+PREPARE stmt_dispatch FROM @ddl_dispatch;
+EXECUTE stmt_dispatch;
+DEALLOCATE PREPARE stmt_dispatch;
+
+CREATE TABLE IF NOT EXISTS dispatch_policy (
+    id INT NOT NULL PRIMARY KEY,
+    normal_pool INT NOT NULL,
+    urgent_pool INT NOT NULL,
+    normal_confirm INT NOT NULL,
+    urgent_confirm INT NOT NULL,
+    critical_confirm INT NOT NULL,
+    normal_retry INT NOT NULL,
+    urgent_retry INT NOT NULL,
+    critical_retry INT NOT NULL
+) ENGINE=InnoDB;

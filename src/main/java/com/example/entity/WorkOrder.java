@@ -44,6 +44,9 @@ public class WorkOrder {
     public LocalDateTime responseDueAt;
     public LocalDateTime offerDueAt;
     public LocalDateTime respondedAt;
+    public LocalDateTime nextDispatchAt;
+    public LocalDateTime dispatchStartedAt;
+    public boolean dispatchPaused;
     public LocalDateTime createdAt;
     /** 最后更新时间 */
     public LocalDateTime updatedAt;
@@ -68,5 +71,5 @@ public class WorkOrder {
     public enum Priority { NORMAL, URGENT, CRITICAL }
     /** 工单状态：OPEN 待接单 / ASSIGNED 已接单 / IN_PROGRESS 维修中 / DONE 已完成 / CANCELLED 已取消 */
     public enum Status { OPEN, ASSIGNED, IN_PROGRESS, DONE, CANCELLED }
-    public enum DispatchState { OFFERED, MANUAL }
+    public enum DispatchState { OFFERED, RETRY, PAUSED, MANUAL }
 }

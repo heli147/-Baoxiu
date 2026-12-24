@@ -3,6 +3,10 @@ package com.example.controller;
 import com.example.entity.WorkOrder;
 import com.example.security.AuthService;
 import com.example.service.DispatchService;
+import com.example.service.DispatchPolicy;
+import java.time.LocalDateTime;
+
+import static com.example.security.AuthService.Role.ADMIN;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -15,12 +19,17 @@ import java.util.List;
 public class DispatchController {
     private final DispatchService dispatch;
 
-    public DispatchController(DispatchService dispatch) {
+    private final DispatchPolicy policy;
+    private final AuthService auth;
+
+    public DispatchController(DispatchService dispatch, DispatchPolicy policy, AuthService auth) {
         this.dispatch = dispatch;
+        this.policy = policy;
+        this.auth = auth;
     }
 
     public record DutyRequest(@NotNull Boolean onDuty) {}
-    public record ResponseRequest(@NotNull Boolean accept, @Size(max = 160) String reason) {}
+    public record ResponseRequest(@NotNull Boolean accept, @Size(max = 160) String reason, LocalDateTime offerDueAt) {}
     public record SkillRequest(@NotNull Long skillId) {}
     public record PriorityRequest(@NotNull WorkOrder.Priority priority, @Size(max = 160) String reason) {}
 
@@ -36,7 +45,7 @@ public class DispatchController {
 
     @PostMapping("/orders/{id}/dispatch-response")
     WorkOrder respond(AuthService.Actor actor, @PathVariable("id") long id, @Valid @RequestBody ResponseRequest input) {
-        return dispatch.respond(actor, id, input.accept(), input.reason());
+        return dispatch.respond(actor, id, input.accept(), input.reason(), input.offerDueAt());
     }
 
     @PutMapping("/admin/orders/{id}/priority")
@@ -47,6 +56,31 @@ public class DispatchController {
     @PutMapping("/admin/orders/{id}/skill")
     WorkOrder skill(AuthService.Actor actor, @PathVariable("id") long id, @Valid @RequestBody SkillRequest input) {
         return dispatch.changeSkill(actor, id, input.skillId());
+    }
+
+    public record ControlRequest(@NotNull DispatchService.Control command) {}
+
+    @PostMapping("/admin/dispatch/orders/{id}/control")
+    WorkOrder control(AuthService.Actor actor, @PathVariable("id") long id, @Valid @RequestBody ControlRequest input) {
+        return dispatch.control(actor, id, input.command());
+    }
+
+    @GetMapping("/admin/dispatch/settings")
+    DispatchPolicy.Timing settings(AuthService.Actor actor) {
+        auth.require(actor, ADMIN);
+        return policy.current();
+    }
+
+    @PutMapping("/admin/dispatch/settings")
+    DispatchPolicy.Timing saveSettings(AuthService.Actor actor, @Valid @RequestBody DispatchPolicy.Timing timing) {
+        auth.require(actor, ADMIN);
+        return policy.save(timing);
+    }
+
+    @GetMapping("/dispatch/guidance")
+    Map<String, Object> guidance(AuthService.Actor actor) {
+        if (actor == null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);
+        return dispatch.guidance();
     }
 
     @GetMapping("/admin/dispatch/workers")

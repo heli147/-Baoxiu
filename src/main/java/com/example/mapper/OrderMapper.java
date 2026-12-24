@@ -45,8 +45,42 @@ public interface OrderMapper extends BaseMapper<WorkOrder> {
     @Select("SELECT category FROM worker_skill WHERE user_id = #{id} ORDER BY category")
     List<String> skills(@Param("id") long workerId);
 
-    @Select("SELECT EXISTS(SELECT 1 FROM order_event WHERE order_id = #{id} AND actor_id = #{worker} AND action = 'DISPATCH')")
-    boolean wasOffered(@Param("id") long orderId, @Param("worker") long workerId);
+    @Select("""
+        SELECT EXISTS(SELECT 1 FROM order_event WHERE order_id=#{id} AND actor_id=#{worker}
+            AND action IN ('DISPATCH','MANUAL_OFFER','OFFER_REJECT','OFFER_LATE') AND created_at > #{since})
+        """)
+    boolean recentlyOffered(@Param("id") long orderId, @Param("worker") long workerId,
+                            @Param("since") java.time.LocalDateTime since);
+
+    @Select("SELECT MAX(created_at) FROM order_event WHERE actor_id=#{id} AND action IN ('DISPATCH','MANUAL_OFFER')")
+    java.time.LocalDateTime lastOffer(@Param("id") long workerId);
+
+    @Select("""
+        SELECT AVG(TIMESTAMPDIFF(SECOND, sent.created_at, accepted.created_at))
+        FROM order_event accepted
+        JOIN order_event sent ON sent.id=(
+            SELECT MAX(id) FROM order_event
+            WHERE order_id=accepted.order_id AND actor_id=accepted.actor_id AND id < accepted.id
+                AND action IN ('DISPATCH','MANUAL_OFFER'))
+        WHERE accepted.actor_id=#{id} AND accepted.action='OFFER_ACCEPT'
+        """)
+    Double averageResponseSeconds(@Param("id") long workerId);
+
+    @Select("""
+        SELECT AVG(CASE WHEN TIMESTAMPDIFF(SECOND, accepted.created_at, outcome.created_at)
+                     <= CASE o.priority WHEN 'CRITICAL' THEN #{arrival} ELSE 14400 END THEN 1 ELSE 0 END)
+        FROM order_event outcome
+        JOIN work_order o ON o.id=outcome.order_id
+        JOIN order_event accepted ON accepted.id=(
+            SELECT MAX(id) FROM order_event WHERE order_id=outcome.order_id AND actor_id=outcome.actor_id
+                AND id < outcome.id AND action IN ('CLAIM','OFFER_ACCEPT'))
+        WHERE outcome.actor_id=#{id} AND o.worker_id=#{id}
+            AND ((o.priority='CRITICAL' AND outcome.id=(SELECT MIN(id) FROM order_event
+                    WHERE order_id=o.id AND action='START' AND id > accepted.id) AND outcome.action='START')
+                OR (o.priority='URGENT' AND outcome.id=(SELECT MIN(id) FROM order_event
+                    WHERE order_id=o.id AND action='FINISH' AND id > accepted.id) AND outcome.action='FINISH'))
+        """)
+    Double onTimeRate(@Param("id") long workerId, @Param("arrival") int arrivalSeconds);
 
     @Select("SELECT COUNT(*) FROM work_order WHERE worker_id = #{id} AND status IN ('ASSIGNED','IN_PROGRESS')")
     long activeLoad(@Param("id") long workerId);

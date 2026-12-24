@@ -23,7 +23,17 @@ const STATUS = {
 };
 const ROLE_LABEL = { STUDENT: '学生', WORKER: '维修员', ADMIN: '管理员' };
 const ACTION_META = {
-  DISPATCH: { label: '发出派单', icon: 'bell', tone: 'rose' },
+  DISPATCH: { label: '自动派单', icon: 'bell', tone: 'rose' },
+  MANUAL_OFFER: { label: '人工派单', icon: 'bell', tone: 'amber' },
+  MANUAL_PICK: { label: '管理员指派', icon: 'user', tone: 'amber' },
+  RETRY: { label: '等待自动重试', icon: 'refresh', tone: 'amber' },
+  AUTO_RETRY: { label: '立即重试', icon: 'refresh', tone: 'blue' },
+  AUTO_PAUSE: { label: '暂停自动调度', icon: 'clock', tone: 'amber' },
+  AUTO_RESUME: { label: '恢复自动调度', icon: 'refresh', tone: 'green' },
+  CRIT_NEW: { label: '特急提醒', icon: 'bell', tone: 'rose' },
+  CRIT_WARN: { label: '特急响应告警', icon: 'bell', tone: 'rose' },
+  CRIT_ESC: { label: '特急升级告警', icon: 'bell', tone: 'rose' },
+  ARRIVAL_LATE: { label: '到场超时告警', icon: 'clock', tone: 'rose' },
   OFFER_ACCEPT: { label: '确认派单', icon: 'check', tone: 'green' },
   OFFER_REJECT: { label: '拒绝派单', icon: 'x', tone: 'amber' },
   OFFER_LATE: { label: '确认超时', icon: 'clock', tone: 'rose' },
@@ -43,6 +53,9 @@ const ACTION_META = {
   REOPEN:   { label: '申请返修', icon: 'undo',    tone: 'rose' }
 };
 const NOTIF_META = {
+  NORMAL_TIMEOUT: { icon: 'clock', tone: 'ic-amber' },
+  URGENT_FOCUS: { icon: 'bell', tone: 'ic-rose' },
+  DISPATCH:   { icon: 'bell',    tone: 'ic-rose' },
   CLAIMED:    { icon: 'user',    tone: 'ic-blue' },
   STARTED:    { icon: 'wrench',  tone: 'ic-amber' },
   FINISHED:   { icon: 'check',   tone: 'ic-green' },
@@ -67,6 +80,7 @@ const MENUS = {
   ],
   ADMIN: [
     { id: 'admin-dash',   label: '数据看板', icon: 'chart' },
+    { id: 'admin-dispatch', label: '调度中心', icon: 'clock' },
     { id: 'admin-orders', label: '工单管理', icon: 'list' },
     { id: 'admin-users',  label: '账号管理', icon: 'users' },
     { id: 'admin-skills', label: '维修技能', icon: 'wrench' }
@@ -74,13 +88,14 @@ const MENUS = {
 };
 const PAGE_META = {
   'student-home':   ['工作台', '查看你的报修进展与快捷入口'],
-  'create':         ['我要报修', '填写故障信息，提交后维修员会尽快抢单'],
+  'create':         ['我要报修', '填写故障信息，系统按紧急程度安排维修'],
   'student-orders': ['我的报修', '跟踪每一张报修单的处理进度'],
   'board':          ['维修员榜', '按平均分从高到低排序 · 同分时评价数多者优先'],
   'worker-home':    ['工作台', '今天的任务与评分一目了然'],
   'worker-pool':    ['待接池', '仅展示与你的技能匹配的工单，紧急单优先'],
   'worker-tasks':   ['我的任务', '开工、完工与现场照片上传'],
   'admin-dash':     ['数据看板', '平台运行状况与工单趋势'],
+  'admin-dispatch': ['调度中心', '跟踪自动派单、补充必要信息与人工接管'],
   'admin-orders':   ['工单管理', '全部工单筛选、改派与导出'],
   'admin-users':    ['账号管理', '管理学生与维修员账号'],
   'admin-skills':   ['维修技能', '维护其他维修技能、别名与维修人员']
@@ -95,6 +110,10 @@ const state = {
   pool: [],
   tasks: [],
   adminOrders: [],
+  dispatchOrders: [],
+  dispatchFilter: '',
+  dispatchPage: 1,
+  dispatchGuidance: {},
   adminUsers: [],
   mineFilter: 'ALL',
   boardCat: '',
@@ -234,7 +253,11 @@ function openModal(html, opts = {}) {
   $('modal').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
 }
+let pendingConfirmation = null;
 function closeModal() {
+  const resolve = pendingConfirmation;
+  pendingConfirmation = null;
+  if (resolve) resolve(false);
   $('modal').classList.add('hidden');
   $('modalBox').innerHTML = '';
   document.body.style.overflow = '';
@@ -251,7 +274,8 @@ function confirmDialog({ title, text, okText = '确认', danger = false }) {
         <button class="btn btn-ghost" type="button" onclick="resolveConfirm(false)">取消</button>
         <button class="btn ${danger ? 'btn-danger-solid' : 'btn-primary'}" type="button" onclick="resolveConfirm(true)">${esc(okText)}</button>
       </div>`);
-    window.resolveConfirm = (v) => { closeModal(); resolve(v); };
+    pendingConfirmation = resolve;
+    window.resolveConfirm = (v) => { pendingConfirmation = null; closeModal(); resolve(v); };
   });
 }
 
@@ -324,9 +348,15 @@ async function reloadCurrentPage() {
 function enterApp() {
   $('authView').classList.add('hidden');
   $('appView').classList.remove('hidden');
+  $('appView').dataset.role = state.user.role;
   renderUserChrome();
   $('dutyToggle').hidden = state.user.role !== 'WORKER';
   refreshDuty().catch(e => toast(e.message, 'err'));
+  const token = state.token;
+  state.dispatchGuidance = {};
+  api('/api/dispatch/guidance').then(data => {
+    if (state.token === token) state.dispatchGuidance = data;
+  }).catch(() => {});
   const items = MENUS[state.user.role] || [];
   if (items.length) navigate(items[0].id);
   refreshUnread();
@@ -362,7 +392,7 @@ function orderCardHtml(o, role) {
   const acts = role === 'STUDENT' ? studentActionsHtml(o) : workerActionsHtml(o);
   const person = role === 'STUDENT'
     ? (o.status === 'CANCELLED' ? `<span>${icon('x')}报修已取消</span>`
-      : o.dispatchState === 'MANUAL' ? `<span>${icon('clock')}管理员协调中</span>`
+      : ['MANUAL', 'PAUSED'].includes(o.dispatchState) ? `<span>${icon('clock')}管理员协调中</span>`
       : o.workerName ? `<span>${icon('wrench')}${esc(o.workerName)}</span>` : `<span>${icon('clock')}等待接单</span>`)
     : `<span>${icon('user')}${esc(o.studentName || ('学生 #' + o.studentId))}</span>`;
   return `<div class="order-card">
@@ -406,10 +436,10 @@ function studentHomeOrderRow(o) {
   </tr>`;
 }
 
-async function loadStudentHome() {
+async function loadStudentHome(preloaded) {
   const page = $('page-student-home');
-  page.innerHTML = `<div class="skeleton campus-hero" aria-label="正在加载工作台"></div>`;
-  const mine = await api('/api/orders/mine');
+  if (!preloaded) page.innerHTML = `<div class="skeleton campus-hero" aria-label="正在加载工作台"></div>`;
+  const mine = preloaded || await api('/api/orders/mine');
   state.mine = mine;
   const display = state.user.displayName || state.user.username;
   const processing = mine.filter(o => ['OPEN', 'ASSIGNED', 'IN_PROGRESS'].includes(o.status)).length;
@@ -712,8 +742,9 @@ async function loadWorkerHome() {
     api('/api/workers')
   ]);
   state.pool = pool; state.tasks = tasks; state.board = board;
-  const active = tasks.filter(o => ['ASSIGNED', 'IN_PROGRESS'].includes(o.status));
+  const active = tasks.filter(o => ['ASSIGNED', 'IN_PROGRESS'].includes(o.status) && o.dispatchState !== 'OFFERED');
   const done = tasks.filter(o => o.status === 'DONE');
+  const offers = tasks.filter(o => o.dispatchState === 'OFFERED');
   const urgentCount = pool.filter(o => (o.priority || 'NORMAL') !== 'NORMAL').length;
   const displayName = state.user.displayName || state.user.username;
   const avg = rating.reviewCount ? Number(rating.averageRating).toFixed(1) : '-';
@@ -730,6 +761,8 @@ async function loadWorkerHome() {
       </div>
       <div class="hero-actions"><button class="btn btn-hero btn-lg" type="button" onclick="navigate('worker-pool')">${icon('inbox')}去抢单</button></div>
     </div>
+    ${offers.length ? `<section class="card worker-offers"><h3 class="card-title">待确认派单 <span class="sub">${offers.length} 单</span></h3>
+      <div class="order-list">${offers.map(o => orderCardHtml(o, 'WORKER')).join('')}</div></section>` : ''}
     <div class="stat-grid">
       ${statCard('star', 'ic-amber', '平均评分', avg, rating.reviewCount ? '共 ' + rating.reviewCount + ' 条学生评价' : '暂无评价')}
       ${statCard('message', 'ic-violet', '收到评价', rating.reviewCount, '来自已完成工单')}
@@ -904,6 +937,7 @@ async function showDetail(id) {
     ]);
     state.detail = { o, imgs, events, comments, review };
     renderDetail();
+    tickDispatchClocks();
   } catch (e) {
     closeModal();
     toast(e.message, 'err');
@@ -915,7 +949,8 @@ function dg(label, value) {
 function actorLabel(action) {
   if (['CREATE', 'CANCEL', 'REMIND', 'REVIEW', 'REOPEN'].includes(action)) return '报修学生';
   if (['CLAIM', 'START', 'FINISH'].includes(action)) return '负责维修员';
-  if (action === 'REASSIGN') return '管理员';
+  if (['OFFER_ACCEPT', 'OFFER_REJECT'].includes(action)) return '维修员';
+  if (['REASSIGN', 'MANUAL_OFFER', 'MANUAL_PICK', 'PRIORITY', 'SKILL', 'AUTO_RETRY', 'AUTO_PAUSE', 'AUTO_RESUME'].includes(action)) return '管理员';
   return '系统';
 }
 function tlHtml(e) {
@@ -982,6 +1017,7 @@ function renderDetail() {
         <p class="detail-desc">${esc(o.description)}</p>
       </div>
     </div>
+    ${state.user.role === 'STUDENT' ? `<div id="studentDispatchDetail">${studentDispatchText(o)}</div>` : ''}
     <div class="detail-grid">
       ${dg('报修学生', esc(o.studentName || ('#' + o.studentId)))}
       ${dg('负责维修员', o.workerName ? esc(o.workerName) : '<span class="muted">暂未分配</span>')}
@@ -1248,14 +1284,14 @@ async function showReassign(id) {
     const [order, workers] = await Promise.all([
       api(`/api/orders/${id}`), api(`/api/admin/dispatch/workers?orderId=${id}`)
     ]);
-    workers.sort((a, b) => (b.onDuty - a.onDuty) || (a.activeLoad - b.activeLoad) || (b.averageRating - a.averageRating) || (a.id - b.id));
+    workers.sort((a, b) => (b.onDuty - a.onDuty) || (b.dispatchScore - a.dispatchScore) || (a.id - b.id));
     const label = order.status === 'OPEN' ? '指派' : '改派';
     const canChangeSkill = canSetOrderSkill(order);
     openModal(`${modalHeader(label + '工单 #' + id, '所需技能 · ' + esc(orderSkillLabel(order)))}
       <div class="form-stack">
         ${workers.length ? `<label class="field"><span>符合技能要求的维修员（${workers.length} 人）</span>
           <select id="raWorker">
-            ${workers.map(w => `<option value="${w.id}">${esc(w.displayName)}（${w.onDuty ? '值班' : '未值班'} · ${w.activeLoad} 项任务 · ${w.averageRating ? w.averageRating.toFixed(1) + ' 分' : '暂无评分'} · ${esc([...w.skills.filter(key => key !== 'OTHER').map(key => CATEGORY[key]?.label), ...w.otherSkills].join('、'))}）</option>`).join('')}
+            ${workers.map(w => `<option value="${w.id}">${esc(w.displayName)}（${w.onDuty ? '值班' : '未值班'} · ${w.activeLoad} 项任务 · 综合 ${w.dispatchScore.toFixed(1)} 分 · ${w.averageRating ? w.averageRating.toFixed(1) + ' 分' : '暂无评分'} · ${esc([...w.skills.filter(key => key !== 'OTHER').map(key => CATEGORY[key]?.label), ...w.otherSkills].join('、'))}）</option>`).join('')}
           </select>
         </label>` : `<p class="muted">${order.category === 'OTHER' && !order.skillId ? '请先确认所需维修技能。' : '暂无启用且技能匹配的维修员，请联系具备对应技能的人员。'}</p>`}
         <div class="modal-foot">
@@ -1351,11 +1387,15 @@ async function openNotif() {
   $('notifList').innerHTML = `<div class="empty">加载中…</div>`;
   try {
     const list = await api('/api/notifications');
+    renderNotices(list);
+  } catch (e) { toast(e.message, 'err'); }
+}
+function renderNotices(list) {
     const unread = list.filter(n => !n.readFlag).length;
     $('notifSub').textContent = list.length ? (unread ? `${unread} 条未读 · 共 ${list.length} 条` : `共 ${list.length} 条，全部已读`) : '暂无通知';
     $('notifList').innerHTML = list.length ? list.map(n => {
       const m = NOTIF_META[n.type] || { icon: 'bell', tone: 'ic-blue' };
-      return `<button class="ntf-item ${n.readFlag ? '' : 'unread'}" type="button" onclick="openNotifItem(${n.id}, ${n.orderId || 0})">
+      return `<button data-notice-type="${esc(n.type)}" class="ntf-item ${n.readFlag ? '' : 'unread'}" type="button" onclick="openNotifItem(${n.id}, ${n.orderId || 0})">
         <span class="ntf-ic ${m.tone}">${icon(m.icon)}</span>
         <span style="flex:1;min-width:0">
           <span class="ntf-content">${esc(n.content)}</span>
@@ -1364,7 +1404,6 @@ async function openNotif() {
         ${n.readFlag ? '' : '<span class="ntf-dot"></span>'}
       </button>`;
     }).join('') : emptyHtml('bell', '暂无通知', '有新的工单动态会第一时间提醒你');
-  } catch (e) { toast(e.message, 'err'); }
 }
 async function openNotifItem(id, orderId) {
   let notice;
@@ -1503,6 +1542,7 @@ const LOADERS = {
   'worker-pool': loadPool,
   'worker-tasks': loadWorkerTasks,
   'admin-dash': loadAdminDash,
+  'admin-dispatch': loadDispatchCenter,
   'admin-orders': loadAdminOrders,
   'admin-users': loadAdminUsers,
   'admin-skills': () => loadAdminSkills()
@@ -1600,19 +1640,26 @@ function bindEvents() {
 
 function dispatchBadge(o) {
   if (o.dispatchState === 'OFFERED') return '<span class="badge pri-CRITICAL">待确认派单</span>';
-  if (o.dispatchState === 'MANUAL') return '<span class="badge pri-CRITICAL">待人工调度</span>';
+  if (o.status === 'OPEN' && o.dispatchState === 'MANUAL') return '<span class="badge pri-URGENT">待确认维修技能</span>';
+  if (o.status === 'OPEN' && o.dispatchState === 'PAUSED') return '<span class="badge pri-URGENT">人工协调中</span>';
+  if (o.status === 'OPEN' && o.dispatchState === 'RETRY') return '<span class="badge pri-URGENT">自动匹配中</span>';
   if (o.status === 'OPEN' && o.priority === 'CRITICAL') return '<span class="badge pri-CRITICAL">正在派单</span>';
   return statusBadge(o.status);
 }
 
 function dispatchClock(o) {
   const offer = o.dispatchState === 'OFFERED';
-  const due = offer ? o.offerDueAt : o.status === 'OPEN' && o.priority === 'URGENT' && !o.dispatchState ? o.responseDueAt : null;
-  if (due) return '<span class="dispatch-clock" data-due="' + esc(due) + '">' + (offer ? '确认' : '抢单') + '剩余 <b>…</b></span>';
+  const retry = o.dispatchState === 'RETRY' && o.status === 'OPEN';
+  const pool = o.status === 'OPEN' && o.priority !== 'CRITICAL' && !o.dispatchState;
+  const due = offer ? o.offerDueAt : retry ? o.nextDispatchAt : pool ? o.responseDueAt : null;
+  if (due) {
+    const label = offer ? '确认剩余' : retry ? '下次匹配' : '抢单剩余';
+    return `<span class="dispatch-clock" data-due="${esc(due)}" data-elapsed="${retry ? '正在匹配' : '已超时'}">${label} <b>…</b></span>`;
+  }
   if (!o.respondedAt || !['ASSIGNED', 'IN_PROGRESS'].includes(o.status)) return '';
   const arrival = o.priority === 'CRITICAL' && o.status === 'ASSIGNED';
   if (!arrival && o.priority !== 'URGENT') return '';
-  const target = new Date(o.respondedAt).getTime() + (arrival ? 30 : 240) * 60000;
+  const target = new Date(o.respondedAt).getTime() + (arrival ? state.dispatchGuidance.criticalArrivalSeconds || 1800 : 14400) * 1000;
   if (!Number.isFinite(target)) return '';
   return '<span class="dispatch-clock" data-due="' + new Date(target).toISOString() + '">' +
     (arrival ? '到场目标' : '完工目标') + '剩余 <b>…</b></span>';
@@ -1625,7 +1672,7 @@ function tickDispatchClocks() {
     const minutes = Math.floor(seconds / 60) % 60;
     el.querySelector('b').textContent = seconds
       ? (hours ? hours + ' 小时 ' : '') + minutes + ' 分 ' + String(seconds % 60).padStart(2, '0') + ' 秒'
-      : '已超时';
+      : (el.dataset.elapsed || '已超时');
   });
 }
 
@@ -1648,9 +1695,33 @@ async function toggleDuty() {
   finally { button.disabled = false; }
 }
 
+function openDispatchOffer(order) {
+  openModal(`${modalHeader('收到派单 · 工单 #' + order.id)}
+    <div class="oc-top" data-worker-offer="${order.id}" data-offer-due="${esc(order.offerDueAt)}">
+      ${priorityBadge(order.priority)}${dispatchClock(order)}
+    </div>
+    <p class="dispatch-offer-description">${esc(order.description)}</p>
+    <p class="muted">${esc(orderSkillLabel(order))} · ${esc(order.room)}</p>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" type="button" onclick="showDetail(${order.id})">详情</button>
+      <button class="btn btn-soft" type="button" onclick="showDecline(${order.id})">无法处理</button>
+      <button class="btn btn-primary" type="button" onclick="respondDispatch(${order.id},true)">确认接单</button>
+    </div>`);
+  tickDispatchClocks();
+}
+
+function currentOffer(id) {
+  const popup = $('modalBox').querySelector(`[data-worker-offer="${id}"]`);
+  if (popup) return { offerDueAt: popup.dataset.offerDue };
+  return state.detail?.o.id === id && $('modalBox').querySelector('.detail-hero')
+    ? state.detail.o : state.tasks.find(order => order.id === id);
+}
+
 function showDecline(id) {
-  openModal(modalHeader('无法处理 · 工单 #' + id, '提交后系统会寻找其他值班维修员') +
+  const offerDueAt = currentOffer(id)?.offerDueAt || '';
+  openModal(modalHeader('无法处理 · 工单 #' + id, '提交后会收回你收到的派单') +
     '<div class="form-stack"><label class="field"><span>原因</span><textarea id="declineReason" maxlength="160"></textarea></label>' +
+    '<input type="hidden" id="declineOfferDue" value="' + esc(offerDueAt) + '">' +
     '<button class="btn btn-primary" type="button" onclick="respondDispatch(' + id + ',false)">提交原因</button></div>');
 }
 
@@ -1658,14 +1729,15 @@ async function respondDispatch(id, accept) {
   const reason = accept ? null : $('declineReason').value.trim();
   if (!accept && !reason) { toast('请输入无法处理的原因', 'err'); return; }
   try {
-    await api('/api/orders/' + id + '/dispatch-response', {method: 'POST', body: JSON.stringify({accept, reason})});
+    const offerDueAt = accept ? currentOffer(id)?.offerDueAt : $('declineOfferDue').value;
+    await api('/api/orders/' + id + '/dispatch-response', {method: 'POST', body: JSON.stringify({accept, reason, offerDueAt: offerDueAt || null})});
     closeModal(); toast(accept ? '已确认接单' : '已提交，系统继续调度');
     reloadCurrentPage(); refreshUnread();
-  } catch (e) { toast(e.message, 'err'); if (e.status === 409) reloadCurrentPage(); }
+  } catch (e) { toast(e.message, 'err'); if (e.status === 409) { closeModal(); reloadCurrentPage(); } }
 }
 
 function priorityEditor(id) {
-  const order = state.adminOrders.find(item => item.id === id);
+  const order = (state.page === 'admin-dispatch' ? state.dispatchOrders : state.adminOrders).find(item => item.id === id);
   if (!order) return;
   openModal(modalHeader('调整工单等级 #' + id, '等级变更后将重新计算抢单或派单时限') +
     '<div class="form-stack"><label class="field"><span>新等级</span><select id="dispatchPriority">' +
@@ -1692,41 +1764,225 @@ function urgentSummary(orders) {
   const urgent = current.filter(o => o.priority === 'URGENT' && o.status !== 'OPEN' && o.dispatchState !== 'OFFERED');
   const overdue = current.filter(o => (o.responseDueAt && !o.respondedAt && new Date(o.responseDueAt) <= Date.now())
     || (o.offerDueAt && new Date(o.offerDueAt) <= Date.now()));
-  const manual = current.filter(o => o.dispatchState === 'MANUAL');
+  const manual = current.filter(o => ['MANUAL', 'PAUSED'].includes(o.dispatchState));
   const measured = orders.filter(o => o.responseDueAt && (o.respondedAt ||
     (o.status !== 'CANCELLED' && new Date(o.responseDueAt) <= Date.now())));
   const onTime = measured.filter(o => o.respondedAt && new Date(o.respondedAt) <= new Date(o.responseDueAt));
   const rate = measured.length ? Math.round(onTime.length / measured.length * 100) + '%' : '暂无数据';
   const action = state.page === 'admin-dash'
-    ? `<button type="button" class="btn btn-soft btn-sm" onclick="navigate('admin-orders')">进入工单管理</button>` : '';
+    ? `<button type="button" class="btn btn-soft btn-sm" onclick="navigate('admin-dispatch')">进入调度中心</button>` : '';
   return '<section class="card dispatch-summary"><h3 class="card-title">工单调度 ' + action +
     '</h3><div class="dispatch-metrics"><span>特急待响应 <b>' + critical.length +
     '</b></span><span>紧急处理中 <b>' + urgent.length +
-    '</b></span><span>待人工调度 <b>' + manual.length +
+    '</b></span><span>待人工协助 <b>' + manual.length +
     '</b></span><span>已超时未响应 <b>' + overdue.length +
     '</b></span><span>按时响应率 <b>' + rate + '</b></span></div></section>';
 }
 
+function studentDispatchText(order) {
+  if (['DONE', 'CANCELLED'].includes(order.status)) return '';
+  const messages = {
+    OFFERED: '系统已发出派单，正在等待维修员确认。',
+    RETRY: '系统会继续匹配值班维修员，管理员已收到提醒。',
+    MANUAL: '管理员正在确认所需维修技能。',
+    PAUSED: '管理员正在协调维修人员。'
+  };
+  const message = messages[order.dispatchState] || (order.priority === 'CRITICAL' && order.status === 'OPEN'
+    ? '系统正在寻找技能匹配的值班维修员。' : '');
+  const phone = state.dispatchGuidance.emergencyPhone;
+  const guidance = order.priority === 'CRITICAL'
+    ? `<p>请避开故障区域。如现场有危险，请联系宿管或校内应急人员。${phone ? `<br>校内应急电话 <strong>${esc(phone)}</strong>` : ''}</p>` : '';
+  return message || guidance ? `<div class="dispatch-guidance">${message ? `<p>${message}</p>` : ''}${guidance}</div>` : '';
+}
+
+const DISPATCH_RANK = { CRITICAL: 0, URGENT: 1, NORMAL: 2 };
+
+async function loadDispatchCenter() {
+  const token = state.token;
+  const orders = await api('/api/admin/orders');
+  if (state.page !== 'admin-dispatch' || state.token !== token) return;
+  const active = orders.filter(o => o.status === 'OPEN' || o.dispatchState === 'OFFERED'
+    || (o.priority === 'CRITICAL' && ['ASSIGNED', 'IN_PROGRESS'].includes(o.status)));
+  active.sort((a, b) => DISPATCH_RANK[a.priority] - DISPATCH_RANK[b.priority] || a.id - b.id);
+  if ($('dispatchCenterContent').childElementCount && JSON.stringify(active) === JSON.stringify(state.dispatchOrders)) return;
+  state.dispatchOrders = active;
+  renderDispatchCenter();
+}
+
+function setDispatchFilter(filter) {
+  state.dispatchFilter = filter;
+  setDispatchPage(1);
+}
+
+function setDispatchPage(page) {
+  state.dispatchPage = page;
+  renderDispatchCenter();
+}
+
+function renderDispatchCenter() {
+  const all = state.dispatchOrders;
+  const manual = o => ['MANUAL', 'PAUSED'].includes(o.dispatchState);
+  const metrics = [
+    ['待确认', all.filter(o => o.dispatchState === 'OFFERED').length],
+    ['自动重试', all.filter(o => o.dispatchState === 'RETRY').length],
+    ['需人工协助', all.filter(manual).length],
+    ['特急待响应', all.filter(o => o.priority === 'CRITICAL' && !o.respondedAt).length]
+  ];
+  const filter = state.dispatchFilter;
+  const rows = all.filter(o => !filter || (filter === 'INTERVENTION' ? manual(o)
+    : (filter === 'CRITICAL' ? o.priority === filter : o.dispatchState === filter)));
+  const pages = Math.max(1, Math.ceil(rows.length / AO_PAGE_SIZE));
+  const page = state.dispatchPage = Math.min(state.dispatchPage, pages);
+  const list = rows.slice((page - 1) * AO_PAGE_SIZE, page * AO_PAGE_SIZE);
+  $('dispatchCenterContent').innerHTML = `
+    <section class="card dispatch-summary">
+      <div class="dispatch-metrics">${metrics.map(([label, count]) => `<span>${label}<b>${count}</b></span>`).join('')}</div>
+    </section>
+    <div class="dispatch-center-list">${list.length ? list.map(dispatchRow).join('') :
+      emptyHtml('check', '暂无符合条件的工单', '新工单进入调度后会自动显示在这里')}</div>
+    ${pages > 1 ? `<nav class="dispatch-pages" aria-label="调度列表分页">
+      <button type="button" class="btn btn-soft btn-sm" onclick="setDispatchPage(${page - 1})" ${page <= 1 ? 'disabled' : ''}>上一页</button>
+      <span>${page} / ${pages}</span>
+      <button type="button" class="btn btn-soft btn-sm" onclick="setDispatchPage(${page + 1})" ${page >= pages ? 'disabled' : ''}>下一页</button>
+    </nav>` : ''}`;
+  tickDispatchClocks();
+}
+
+function dispatchRow(o) {
+  const waiting = o.status === 'OPEN' || o.dispatchState === 'OFFERED';
+  const button = (text, handler) => `<button class="btn btn-soft btn-sm" type="button" onclick="${handler}">${text}</button>`;
+  const buttons = [button('详情与历史', `showDetail(${o.id})`)];
+  buttons.push(canSetOrderSkill(o) && !o.skillId ? button('确认维修技能', `editOrderSkill(${o.id})`)
+    : button(o.status === 'OPEN' ? '手动指派' : '手动改派', `showReassign(${o.id})`));
+  if (waiting) {
+    buttons.push(button('调整等级', `priorityEditor(${o.id})`));
+    if (o.status === 'OPEN' && !o.dispatchPaused && o.dispatchState !== 'MANUAL') {
+      buttons.push(button('立即重试', `updateDispatch(${o.id},'RETRY')`));
+    }
+    if (!o.dispatchPaused) buttons.push(button('暂停自动调度', `updateDispatch(${o.id},'PAUSE')`));
+    else if (o.status === 'OPEN' && !(o.category === 'OTHER' && !o.skillId)) {
+      buttons.push(button('恢复自动调度', `updateDispatch(${o.id},'RESUME')`));
+    }
+  }
+  return `<article class="card dispatch-center-row" data-dispatch-order="${o.id}">
+    <div class="oc-top"><b>#${o.id} · ${esc(orderSkillLabel(o))}</b>${priorityBadge(o.priority)}${dispatchBadge(o)}${dispatchClock(o)}</div>
+    <p>${esc(o.description)}</p>
+    <div class="muted">${esc(o.room)} · ${esc(o.studentName || '报修学生')}${o.workerName ? ` · 维修员 ${esc(o.workerName)}` : ''}</div>
+    <div class="dispatch-center-actions">${buttons.join('')}</div>
+  </article>`;
+}
+
+async function updateDispatch(id, command) {
+  if (command === 'PAUSE' && !await confirmDialog({ title: '暂停自动调度',
+    text: '暂停后会收回待确认派单，管理员仍可手动指派。', okText: '确认暂停' })) return;
+  try {
+    await api(`/api/admin/dispatch/orders/${id}/control`, { method: 'POST', body: JSON.stringify({ command }) });
+    await loadDispatchCenter();
+    toast({ PAUSE: '已暂停自动调度', RESUME: '已恢复自动调度', RETRY: '已重新检查可用维修员' }[command]);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+const DISPATCH_TIMING_FIELDS = [
+  ['normalPool', '普通抢单时限', 86400], ['urgentPool', '紧急抢单时限', 86400],
+  ['normalConfirm', '普通确认时限', 3600], ['urgentConfirm', '紧急确认时限', 3600],
+  ['criticalConfirm', '特急确认时限', 3600], ['normalRetry', '普通重试间隔', 3600],
+  ['urgentRetry', '紧急重试间隔', 3600], ['criticalRetry', '特急重试间隔', 3600]
+];
+
+async function editDispatchTiming() {
+  try {
+    const settings = await api('/api/admin/dispatch/settings');
+    const fields = DISPATCH_TIMING_FIELDS.map(([key, label, max]) =>
+      `<label class="field"><span>${label}（秒）</span>
+        <input type="number" name="${key}" min="1" max="${max}" value="${settings[key]}" required>
+      </label>`).join('');
+    openModal(`${modalHeader('调度设置', '设置在新一轮抢单、派单或重试时生效')}
+      <form id="dispatchTimingForm" class="form-stack" onsubmit="saveDispatchTiming(event)">
+        <div class="dispatch-timing-grid">${fields}</div>
+        <div class="modal-foot"><button class="btn btn-primary" type="submit">保存设置</button></div>
+      </form>`);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function saveDispatchTiming(event) {
+  event.preventDefault();
+  const settings = Object.fromEntries([...new FormData(event.currentTarget)].map(([key, value]) => [key, Number(value)]));
+  try {
+    await api('/api/admin/dispatch/settings', { method: 'PUT', body: JSON.stringify(settings) });
+    closeModal();
+    toast('已保存调度设置');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
 let dispatchNotificationUser = '';
 let latestDispatchNotice = 0;
+let queuedOfferIds = new Set();
+let pollingDispatch = false;
+
+async function refreshStudentDispatch(token) {
+  const page = state.page;
+  const detail = $('studentDispatchDetail') ? state.detail : null;
+  if (!detail && !['student-home', 'student-orders'].includes(page)) return;
+  const mine = await api('/api/orders/mine');
+  if (state.page !== page || state.token !== token) return;
+  if (detail === state.detail && $('studentDispatchDetail')) {
+    const latest = mine.find(order => order.id === detail.o.id);
+    if (latest && JSON.stringify(latest) !== JSON.stringify(detail.o)
+      && !$('cmtInput')?.value && !$('detailImages')?.files.length && document.activeElement !== $('cmtInput')) {
+      await showDetail(latest.id);
+    }
+  }
+  if (JSON.stringify(mine) === JSON.stringify(state.mine)) return;
+  if (page === 'student-home') await loadStudentHome(mine);
+  if (page === 'student-orders') {
+    state.mine = mine;
+    renderMineTabs();
+    renderMine();
+  }
+  tickDispatchClocks();
+}
+
 async function pollDispatch() {
-  if (!state.user || !state.token) return;
+  if (!state.user || !state.token || pollingDispatch) return;
+  pollingDispatch = true;
   const token = state.token;
   if (dispatchNotificationUser !== token) {
     dispatchNotificationUser = token;
     latestDispatchNotice = 0;
+    queuedOfferIds = new Set();
   }
   try {
+    if (state.page === 'admin-dispatch') await loadDispatchCenter();
+    if (state.user?.role === 'STUDENT') await refreshStudentDispatch(token);
+    if (state.token !== token) return;
     const notices = await api('/api/notifications');
     if (state.token !== token) return;
-    const notice = notices.find(n => n.type === 'DISPATCH' && !n.readFlag && n.id > latestDispatchNotice);
-    if (!notice) return;
-    latestDispatchNotice = notice.id;
-    toast(notice.content, 'info');
-    refreshUnread();
-    if (['worker-home', 'worker-tasks', 'worker-pool', 'student-home', 'student-orders', 'admin-orders', 'admin-dash'].includes(state.page)
-      && $('modal').classList.contains('hidden')) reloadCurrentPage();
+    const unread = notices.filter(n => ['DISPATCH', 'NORMAL_TIMEOUT', 'URGENT_FOCUS'].includes(n.type) && !n.readFlag && n.id > latestDispatchNotice)
+      .sort((a, b) => b.id - a.id);
+    if (unread.length) {
+      latestDispatchNotice = unread[0].id;
+      const focus = unread.find(n => n.type === 'URGENT_FOCUS');
+      const timeout = unread.find(n => n.type === 'NORMAL_TIMEOUT');
+      if (focus) toast(focus.content, 'focus');
+      if (timeout) toast(timeout.content, 'info');
+      if (!focus && !timeout) toast(unread[0].content, 'info');
+      if (!$('notifDrawer').classList.contains('hidden')) renderNotices(notices);
+      refreshUnread();
+      if (state.user.role === 'WORKER') unread.forEach(n => queuedOfferIds.add(n.orderId));
+    }
+    if (!$('modal').classList.contains('hidden')) return;
+    if (unread.length && ['worker-home', 'worker-tasks', 'worker-pool', 'admin-orders', 'admin-dash'].includes(state.page)) {
+      await reloadCurrentPage();
+    }
+    if (state.user?.role === 'WORKER' && queuedOfferIds.size && $('modal').classList.contains('hidden')) {
+      const tasks = await api('/api/orders/tasks');
+      if (state.token !== token || !$('modal').classList.contains('hidden')) return;
+      const offer = tasks.find(o => queuedOfferIds.has(o.id) && o.dispatchState === 'OFFERED');
+      queuedOfferIds.clear();
+      if (offer) openDispatchOffer(offer);
+    }
   } catch (e) { /* 下次轮询重试 */ }
+  finally { pollingDispatch = false; }
 }
 
  /* ---------- 启动 ---------- */

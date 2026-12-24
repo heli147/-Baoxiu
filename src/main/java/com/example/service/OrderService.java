@@ -125,14 +125,14 @@ public class OrderService {
         return list;
     }
 
-    // 特急单和等候人工调度的工单不进入自由抢单池。
+    // 仅处在抢单窗口内的普通和紧急工单进入待接池。
     public List<WorkOrder> available(AuthService.Actor actor) {
         identity.require(actor, WORKER);
         List<WorkOrder> list = mapper.selectList(new QueryWrapper<WorkOrder>()
             .eq("status", OPEN)
             .isNull("dispatch_state")
-            .and(q -> q.eq("priority", WorkOrder.Priority.NORMAL).or()
-                .eq("priority", WorkOrder.Priority.URGENT).gt("response_due_at", LocalDateTime.now()))
+            .and(q -> q.in("priority", WorkOrder.Priority.NORMAL, WorkOrder.Priority.URGENT)
+                .gt("response_due_at", LocalDateTime.now()))
             .apply(OrderMapper.MATCH, actor.id())
             .last("ORDER BY FIELD(priority,'URGENT','NORMAL'), id ASC"));
         decorateOrders(list);
@@ -144,7 +144,8 @@ public class OrderService {
         identity.require(actor, WORKER);
         List<WorkOrder> list = mapper.selectList(new QueryWrapper<WorkOrder>()
             .eq("worker_id", actor.id())
-            .orderByDesc("id"));
+            .last("ORDER BY CASE WHEN dispatch_state='OFFERED' THEN 0 ELSE 1 END, "
+                + "FIELD(priority,'CRITICAL','URGENT','NORMAL'), id DESC"));
         decorateOrders(list);
         return list;
     }
@@ -163,8 +164,8 @@ public class OrderService {
             .eq("id", id)
             .eq("status", OPEN)
             .isNull("dispatch_state")
-            .and(q -> q.eq("priority", WorkOrder.Priority.NORMAL).or()
-                .eq("priority", WorkOrder.Priority.URGENT).apply("response_due_at > CURRENT_TIMESTAMP(6)"))
+            .and(q -> q.in("priority", WorkOrder.Priority.NORMAL, WorkOrder.Priority.URGENT)
+                .apply("response_due_at > CURRENT_TIMESTAMP(6)"))
             .apply(OrderMapper.MATCH, actor.id())
             .set("status", ASSIGNED)
             .set("worker_id", actor.id())
@@ -309,6 +310,9 @@ public class OrderService {
             .eq("id", id)
             .eq("status", OPEN)
             .set("status", CANCELLED)
+            .set("dispatch_state", null)
+            .set("dispatch_paused", false)
+            .set("next_dispatch_at", null)
             .setSql("updated_at = CURRENT_TIMESTAMP"));
         if (rows != 1) {
             throw new ResponseStatusException(CONFLICT, "工单状态已变化，不能取消");
@@ -365,7 +369,8 @@ public class OrderService {
     @Transactional
     public WorkOrder reassign(AuthService.Actor actor, long id, long workerId) {
         identity.require(actor, ADMIN);
-        WorkOrder order = find(id);
+        WorkOrder order = mapper.lock(id);
+        if (order == null) throw new ResponseStatusException(NOT_FOUND, "工单不存在");
         if (order.status == OPEN || order.dispatchState == WorkOrder.DispatchState.OFFERED) {
             return dispatch.manualAssign(actor, id, workerId);
         }
