@@ -7,6 +7,16 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+/**
+ * 学生提交报修的请求体，字段均会经过 Jakarta Bean Validation 校验。
+ *
+ * @param category 报修类别（必填）
+ * @param priority 紧急程度，为空时由服务层按 NORMAL 处理
+ * @param room 报修房间号
+ * @param contactPhone 联系电话（选填，只能是数字、+、- 与空格）
+ * @param expectTime 期望上门时间（选填）
+ * @param description 故障描述
+ */
 public record CreateOrderRequest(
         @NotNull WorkOrder.Category category,
         @Schema(description = "紧急程度：NORMAL 普通 / URGENT 紧急 / CRITICAL 特急，不传默认 NORMAL")

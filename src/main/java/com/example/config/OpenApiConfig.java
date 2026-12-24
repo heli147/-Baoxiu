@@ -7,6 +7,15 @@ import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.springframework.context.annotation.Configuration;
 
+/**
+ * OpenAPI / Swagger 文档配置。
+ *
+ * <p>声明接口文档的标题与版本，并注册两种鉴权方式，便于在 Swagger UI 中调试：</p>
+ * <ul>
+ *   <li>{@code token}：先调用登录接口拿到 token，再以 {@code Authorization: Bearer <token>} 访问受保护接口；</li>
+ *   <li>{@code classroom}：课堂实验兼容用的 {@code X-Demo-Key} 请求头。</li>
+ * </ul>
+ */
 @Configuration(proxyBeanMethods = false)
 @OpenAPIDefinition(info = @Info(title = "宿舍报修与工单调度", version = "2.0"))
 @SecurityScheme(

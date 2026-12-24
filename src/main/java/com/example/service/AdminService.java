@@ -22,15 +22,24 @@ import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
-// 管理员后台：平台概览、全部工单（可按状态/类别/关键字筛选）、账号列表与启用/禁用、数据看板。
+/**
+ * 管理员后台服务：平台概览、全部工单（可按状态 / 类别 / 关键字筛选）、
+ * 账号列表与启用 / 禁用、数据看板统计。
+ */
 @Service
 public class AdminService {
+    /** 账号与权限服务：负责管理员身份校验与账号管理。 */
     private final AuthService auth;
+    /** 工单表访问入口。 */
     private final OrderMapper orderMapper;
+    /** 工单评价表访问入口。 */
     private final OrderReviewMapper reviewMapper;
+    /** 账号表访问入口。 */
     private final AppUserMapper userMapper;
+    /** 工单业务服务：复用创建者 / 维修员展示名回填等逻辑。 */
     private final OrderService orderService;
 
+    /** 构造并注入统计所需的各个 Mapper 与业务服务。 */
     public AdminService(AuthService auth, OrderMapper orderMapper,
                         OrderReviewMapper reviewMapper, AppUserMapper userMapper,
                         OrderService orderService) {
@@ -41,12 +50,16 @@ public class AdminService {
         this.orderService = orderService;
     }
 
+    /** 管理员身份校验后返回平台概览统计。 */
     public AdminOverview overview(AuthService.Actor actor) {
         auth.require(actor, AuthService.Role.ADMIN);
         return buildOverview();
     }
 
-    // 概览全部使用数据库聚合（GROUP BY / COUNT / AVG），不再把整表数据加载进内存。
+    /**
+     * 汇总平台概览数据：工单各状态数量、各角色人数、评价总数与平均分。
+     * 全部使用数据库聚合（GROUP BY / COUNT / AVG），不再把整表数据加载进内存。
+     */
     private AdminOverview buildOverview() {
         Map<String, Long> orderCounts = toCountMap(orderMapper.countGroupByStatus(), "status");
         Map<String, Long> userCounts = toCountMap(
@@ -67,18 +80,23 @@ public class AdminService {
         long workers = userCounts.getOrDefault("WORKER", 0L);
         long admins = userCounts.getOrDefault("ADMIN", 0L);
 
+        // 评价平均分保留一位小数后随概览一并返回。
         return new AdminOverview(totalOrders, open, assigned, inProgress, done, cancelled,
             students + workers + admins, students, workers, admins,
             totalReviews, Math.round(avg * 10) / 10.0);
     }
 
-    // 全部工单：状态 / 类别 / 关键字（单号、宿舍、描述、学生或维修员姓名）过滤，附带展示名。
+    /**
+     * 查询全部工单：支持按状态、类别过滤；关键字（单号、宿舍、描述、学生或维修员姓名）在内存中做包含匹配；
+     * 结果附带学生 / 维修员展示名。
+     */
     public List<WorkOrder> orders(AuthService.Actor actor, String status, String category, String keyword) {
         auth.require(actor, AuthService.Role.ADMIN);
         QueryWrapper<WorkOrder> q = new QueryWrapper<WorkOrder>().orderByDesc("id");
         if (status != null && !status.isBlank()) q.eq("status", status);
         if (category != null && !category.isBlank()) q.eq("category", category);
         List<WorkOrder> list = orderMapper.selectList(q);
+        // 先把需要展示的姓名与评价状态回填，再按关键字过滤。
         orderService.decorateOrders(list);
         if (keyword == null || keyword.isBlank()) {
             return list;
@@ -93,15 +111,19 @@ public class AdminService {
         return filtered;
     }
 
+    /** 管理员查看账号列表（委托 AuthService）。 */
     public List<AdminUserView> users(AuthService.Actor actor) {
         return auth.listUsers(actor);
     }
 
+    /** 管理员启用 / 禁用指定账号（委托 AuthService）。 */
     public AdminUserView setUserStatus(AuthService.Actor actor, long userId, boolean enabled) {
         return auth.setEnabled(actor, userId, enabled);
     }
 
-    // 数据看板：概览 + 近 7 天新增趋势 + 类别分布 + 维修员完成排行 + 平均处理时长（小时）。
+    /**
+     * 数据看板：概览 + 近 7 天新增趋势 + 类别分布 + 维修员完成排行 + 平均处理时长（小时）。
+     */
     public AdminDashboard dashboard(AuthService.Actor actor) {
         auth.require(actor, AuthService.Role.ADMIN);
         List<WorkOrder> all = orderMapper.selectList(null);
@@ -172,7 +194,9 @@ public class AdminService {
         return new AdminDashboard(overview, daily, categories, ranks, avgHandleHours);
     }
 
-    // 把 [{status=OPEN, cnt=3}, ...] 这样的分组结果转成 Map<分组值, 数量>，列名大小写不敏感。
+    /**
+     * 把 [{status=OPEN, cnt=3}, ...] 这样的分组结果转成 Map<分组值, 数量>，列名大小写不敏感。
+     */
     private static Map<String, Long> toCountMap(List<Map<String, Object>> rows, String keyColumn) {
         Map<String, Long> result = new HashMap<>();
         if (rows == null) return result;
@@ -185,11 +209,13 @@ public class AdminService {
         return result;
     }
 
+    /** 从分组结果行中取出数值列；缺失或不是数字时按 0 处理。 */
     private static Number number(Map<String, Object> row, String column) {
         Object value = valueIgnoreCase(row, column);
         return value instanceof Number n ? n : 0L;
     }
 
+    /** 按列名大小写不敏感地取值（兼容不同数据库返回的列名大小写）。 */
     private static Object valueIgnoreCase(Map<String, Object> row, String column) {
         if (row == null) return null;
         if (row.containsKey(column)) return row.get(column);
