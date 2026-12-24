@@ -1679,16 +1679,21 @@ function tickDispatchClocks() {
 async function refreshDuty() {
   if (state.user?.role !== 'WORKER') return;
   const result = await api('/api/workers/me/duty');
-  $('dutyToggle').textContent = result.onDuty ? '值班中 · 点击下班' : '未值班 · 开始值班';
-  $('dutyToggle').setAttribute('aria-pressed', result.onDuty);
+  const button = $('dutyToggle');
+  const on = Boolean(result.onDuty);
+  button.setAttribute('aria-checked', String(on));
+  button.setAttribute('aria-label', on ? '值班中，点击下班' : '未值班，点击开始值班');
+  $('dutyToggleState').textContent = on ? '值班中' : '未值班';
+  $('dutyToggleHint').textContent = on ? '点击下班' : '点击开始值班';
 }
 
 async function toggleDuty() {
   const button = $('dutyToggle');
   button.disabled = true;
   try {
+    const next = button.getAttribute('aria-checked') !== 'true';
     await api('/api/workers/me/duty', {
-      method: 'PUT', body: JSON.stringify({onDuty: button.getAttribute('aria-pressed') !== 'true'})
+      method: 'PUT', body: JSON.stringify({onDuty: next})
     });
     await refreshDuty();
   } catch (e) { toast(e.message, 'err'); }

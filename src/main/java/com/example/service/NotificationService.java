@@ -3,6 +3,7 @@ package com.example.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.example.entity.Notification;
+import com.example.mapper.AppUserMapper;
 import com.example.mapper.NotificationMapper;
 import com.example.security.AuthService;
 import java.util.List;
@@ -18,10 +19,13 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 public class NotificationService {
     /** 通知表访问入口。 */
     private final NotificationMapper mapper;
+    /** 用户表访问入口，用于跳过已不存在的通知接收人。 */
+    private final AppUserMapper userMapper;
 
     /** 构造并注入通知 Mapper。 */
-    public NotificationService(NotificationMapper mapper) {
+    public NotificationService(NotificationMapper mapper, AppUserMapper userMapper) {
         this.mapper = mapper;
+        this.userMapper = userMapper;
     }
 
     /**
@@ -29,6 +33,10 @@ public class NotificationService {
      * orderId 可为空（表示与具体工单无关），content 为展示给用户的正文。
      */
     public void send(long userId, String type, Long orderId, String content) {
+        // 历史工单可能引用了已删除的账号；此时不能因为通知外键失败而回滚整个派单事务。
+        if (userMapper.selectById(userId) == null) {
+            return;
+        }
         Notification n = new Notification();
         n.userId = userId;
         n.type = type;

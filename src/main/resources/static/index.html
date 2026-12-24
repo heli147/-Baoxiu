@@ -169,7 +169,19 @@
 
   <div class="main">
     <main class="content">
-      <div class="page-heading"><h1 id="pageTitle">工作台</h1><p id="pageSub"></p><button id="dutyToggle" hidden type="button" class="btn btn-soft btn-sm" onclick="toggleDuty()">开始值班</button></div>
+      <div class="page-heading">
+        <div class="page-heading-copy">
+          <h1 id="pageTitle">工作台</h1>
+          <p id="pageSub"></p>
+        </div>
+        <button id="dutyToggle" hidden type="button" class="duty-toggle" role="switch" aria-checked="false" aria-label="未值班，点击开始值班" onclick="toggleDuty()">
+          <span class="duty-toggle-track" aria-hidden="true"><span class="duty-toggle-thumb"></span></span>
+          <span class="duty-toggle-copy">
+            <span class="duty-toggle-state" id="dutyToggleState">未值班</span>
+            <span class="duty-toggle-hint" id="dutyToggleHint">点击开始值班</span>
+          </span>
+        </button>
+      </div>
       <!-- 学生工作台 -->
       <section id="page-student-home" class="page hidden"></section>
 
