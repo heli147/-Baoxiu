@@ -16,6 +16,7 @@ public class AppUser {
     public String role;
     public String displayName;
     public Boolean enabled;
+    public Boolean onDuty;
     public String skillNote;
     public LocalDateTime createdAt;
 }

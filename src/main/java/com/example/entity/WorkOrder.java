@@ -13,6 +13,10 @@ public class WorkOrder {
     public Long id;
     public long studentId;
     public Category category;
+    public Long skillId;
+    public String skillRequest;
+    @TableField(exist = false)
+    public String skillName;
     // 紧急程度：NORMAL 普通 / URGENT 紧急 / CRITICAL 特急，默认 NORMAL。
     public Priority priority;
     public String room;
@@ -22,6 +26,10 @@ public class WorkOrder {
     public String description;
     public Status status;
     public Long workerId;
+    public DispatchState dispatchState;
+    public LocalDateTime responseDueAt;
+    public LocalDateTime offerDueAt;
+    public LocalDateTime respondedAt;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
 
@@ -38,4 +46,5 @@ public class WorkOrder {
     public enum Category { ELECTRICAL, PLUMBING, AC, OTHER }
     public enum Priority { NORMAL, URGENT, CRITICAL }
     public enum Status { OPEN, ASSIGNED, IN_PROGRESS, DONE, CANCELLED }
+    public enum DispatchState { OFFERED, MANUAL }
 }

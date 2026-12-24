@@ -118,7 +118,7 @@
               <label class="chip-check"><input type="checkbox" value="OTHER"><span>其他</span></label>
             </div>
           </div>
-          <label class="field"><span>补充说明（选填）</span><input id="rgSkillNote" maxlength="100" placeholder="例如：开锁、疏通、换纱窗"></label>
+          <div id="rgOtherSkills"></div>
         </div>
         <button class="btn btn-primary btn-lg btn-block" type="submit">注册并登录</button>
       </form>
@@ -165,7 +165,7 @@
 
   <div class="main">
     <main class="content">
-      <div class="page-heading"><h1 id="pageTitle">工作台</h1><p id="pageSub"></p></div>
+      <div class="page-heading"><h1 id="pageTitle">工作台</h1><p id="pageSub"></p><button id="dutyToggle" hidden type="button" class="btn btn-soft btn-sm" onclick="toggleDuty()">开始值班</button></div>
       <!-- 学生工作台 -->
       <section id="page-student-home" class="page hidden"></section>
 
@@ -182,11 +182,17 @@
                 <label class="cat-opt"><input type="radio" name="category" value="OTHER"><span><i class="cat-ic" style="--c:#7c3aed;--b:#ede9fe"><svg class="ic"><use href="#i-box"/></svg></i><b>其他</b><small>门锁 · 家具</small></span></label>
               </div>
             </div>
+            <label class="field hidden" id="otherSkillField"><span>所需维修技能</span>
+              <select id="fOtherSkill"><option value="">不确定 · 请管理员确认</option></select>
+            </label>
+            <label class="field hidden" id="skillRequestField"><span>补充维修需求（选填）</span>
+              <input id="fSkillRequest" maxlength="30" placeholder="例如门锁维修、书桌滑轨维修">
+            </label>
             <div class="field"><span>紧急程度</span>
               <div class="pri-pick" id="priPick">
                 <label class="pri-opt"><input type="radio" name="priority" value="NORMAL" checked><span><b>普通</b><small>不影响正常生活</small></span></label>
-                <label class="pri-opt"><input type="radio" name="priority" value="URGENT"><span><b>紧急</b><small>影响生活，尽快处理</small></span></label>
-                <label class="pri-opt"><input type="radio" name="priority" value="CRITICAL"><span><b>特急</b><small>存在安全隐患</small></span></label>
+                <label class="pri-opt"><input type="radio" name="priority" value="URGENT"><span><b>紧急</b><small>限时抢单，超时后派单</small></span></label>
+                <label class="pri-opt"><input type="radio" name="priority" value="CRITICAL"><span><b>特急</b><small>立即派单，如爆管或大量漏水</small></span></label>
               </div>
             </div>
             <div class="field-row">
@@ -305,6 +311,7 @@
 
       <!-- 管理员工单管理 -->
       <section id="page-admin-orders" class="page hidden">
+        <div id="orderDispatchSummary"></div>
         <div class="toolbar card">
           <div class="search-box"><svg class="ic"><use href="#i-search"/></svg><input id="aoSearch" placeholder="搜索单号 / 宿舍 / 描述 / 姓名"></div>
           <select id="aoStatus" aria-label="状态筛选">
@@ -330,6 +337,21 @@
             </table>
           </div>
           <div class="pager" id="aoPager"></div>
+        </div>
+      </section>
+
+      <section id="page-admin-skills" class="page hidden">
+        <div class="card skill-admin">
+          <div class="skill-admin-head">
+            <h2 class="card-title">其他维修技能</h2>
+            <button type="button" class="btn btn-primary" onclick="editRepairSkill()">新增技能</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>技能</th><th>别名</th><th>维修员</th><th>操作</th></tr></thead>
+              <tbody id="repairSkillRows"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -397,6 +419,7 @@
 <div id="toast" class="toast-wrap"></div>
 
 <script src="/app.js"></script>
+<script src="/repair-skills.js"></script>
 <script src="/repair-assistant.js"></script>
 </body>
 </html>

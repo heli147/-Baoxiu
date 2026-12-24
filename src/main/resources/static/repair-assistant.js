@@ -154,7 +154,7 @@
     const meta = priorities[advice.priority];
     const stop = advice.priority === 'STOP';
     const safety = advice.source === 'safety';
-    const category = catPick.querySelector('input:checked').value;
+    const category = advice.category || catPick.querySelector('input:checked').value;
     const source = safety ? '文字触发安全提醒 · 未分析照片'
       : currentPhotoCount ? `AI 初判 · 描述和 ${currentPhotoCount} 张照片` : 'AI 初判 · 仅根据描述';
     aiModalSub.textContent = source + ' · 以现场检查为准';
@@ -176,12 +176,19 @@
         </div>
         <div class="ai-context">
           <span class="category-art" data-category="${esc(category)}"></span>
-          <div><b>${CATEGORY[category].label}报修</b>
+          <div><b>${esc(advice.skillName || CATEGORY[category].label)}报修</b>
             <small><span id="aiRoom"></span> · 当前<span id="aiChosenPriority"></span></small>
           </div>
           <div class="ai-photos">${photoUrls.map((url,i) =>
             `<img src="${url}" alt="现场照片 ${i+1}">`).join('')}</div>
         </div>
+        ${advice.category ? `<label class="ai-priority"><input type="checkbox" id="aiUseSkill" checked>
+          采用建议类别 · ${esc(CATEGORY[advice.category].label)}${advice.skillName ? ' / ' + esc(advice.skillName) : ''}
+        </label>` : ''}
+        ${advice.matchingWorkers != null ? `<small class="muted">${advice.matchingWorkers
+          ? '当前符合技能的启用维修员 ' + advice.matchingWorkers + ' 名'
+          : '暂无符合该技能的启用维修员，可由管理员协调'}</small>`
+          : advice.category === 'OTHER' ? '<small class="muted">请手动选择技能，或交由管理员确认</small>' : ''}
         <label for="aiDraft">故障描述 <small id="aiCounter"></small></label>
         <textarea id="aiDraft" rows="3" maxlength="${desc.maxLength}" required></textarea>
         <small>${categoryHints[category]}。请核对后填入。</small>
@@ -206,7 +213,7 @@
     aiModalBody.scrollTop = 0;
   }
 
-  applyBtn.onclick = () => {
+  applyBtn.onclick = async () => {
     const draft = byId('aiDraft');
     if (!currentAdvice || !draft?.value.trim() || draft.value.length > desc.maxLength) return;
     syncFormContext();
@@ -215,6 +222,17 @@
       const radio = document.querySelector(`#priPick input[value="${option.value}"]`);
       radio.checked = true;
       radio.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (byId('aiUseSkill')?.checked && currentAdvice.category) {
+      const advice = currentAdvice;
+      if (advice.category === 'OTHER' && advice.skillId && !Array.from(byId('fOtherSkill').options).some(option => Number(option.value) === advice.skillId)) {
+        await loadStudentSkills();
+        if (currentAdvice !== advice) return;
+      }
+      const radio = Array.from(catPick.querySelectorAll('input')).find(input => input.value === advice.category);
+      if (radio) radio.checked = true;
+      if (advice.category === 'OTHER' && advice.skillId) byId('fOtherSkill').value = String(advice.skillId);
+      syncOtherSkillField();
     }
     desc.value = draft.value.trim();
     updateDescriptionCount();

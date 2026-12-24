@@ -20,6 +20,7 @@ import com.example.mapper.OrderMapper;
 import com.example.mapper.OrderReviewMapper;
 import com.example.security.AuthService;
 import java.util.ArrayList;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -49,11 +50,13 @@ public class OrderService {
     private final AuthService identity;
     private final NotificationService notifications;
     private final AppUserMapper userMapper;
+    private final DispatchService dispatch;
+    private final RepairSkills skills;
 
     public OrderService(OrderMapper mapper, OrderEventMapper eventMapper,
                         OrderReviewMapper reviewMapper, OrderCommentMapper commentMapper,
                         AuthService identity, NotificationService notifications,
-                        AppUserMapper userMapper) {
+                        AppUserMapper userMapper, DispatchService dispatch, RepairSkills skills) {
         this.mapper = mapper;
         this.eventMapper = eventMapper;
         this.reviewMapper = reviewMapper;
@@ -61,6 +64,8 @@ public class OrderService {
         this.identity = identity;
         this.notifications = notifications;
         this.userMapper = userMapper;
+        this.dispatch = dispatch;
+        this.skills = skills;
     }
 
     @Transactional
@@ -69,13 +74,26 @@ public class OrderService {
         WorkOrder order = new WorkOrder();
         order.studentId = actor.id();
         order.category = input.category();
+        if (input.skillId() != null) {
+            if (order.category != WorkOrder.Category.OTHER) {
+                throw new ResponseStatusException(BAD_REQUEST, "只有其他类别需要选择具体维修技能");
+            }
+            order.skillId = skills.require(input.skillId()).id();
+        }
+        if (order.category == WorkOrder.Category.OTHER && order.skillId == null) {
+            order.skillRequest = blankToNull(input.skillRequest());
+            if (order.skillRequest != null) order.skillId = skills.findTerm(order.skillRequest);
+        }
         order.priority = input.priority() == null ? WorkOrder.Priority.NORMAL : input.priority();
         order.room = input.room().strip();
         order.contactPhone = blankToNull(input.contactPhone());
         order.expectTime = blankToNull(input.expectTime());
         order.description = input.description().strip();
+        order.priority = IncidentPriority.raise(order.priority, order.description);
         mapper.insert(order);
+        order.status = OPEN;
         log(order.id, actor.id(), "CREATE", WorkOrder.Status.OPEN, "提交报修");
+        dispatch.initialize(order);
         LOG.info("学生 {} 提交报修，工单 {}", actor.id(), order.id);
         return find(order.id);
     }
@@ -89,12 +107,16 @@ public class OrderService {
         return list;
     }
 
-    // 待接池：只查 OPEN，紧急程度优先（特急 > 紧急 > 普通），同级别先到先得按 id 升序。
+    // 特急单和等候人工调度的工单不进入自由抢单池。
     public List<WorkOrder> available(AuthService.Actor actor) {
         identity.require(actor, WORKER);
         List<WorkOrder> list = mapper.selectList(new QueryWrapper<WorkOrder>()
             .eq("status", OPEN)
-            .last("ORDER BY FIELD(priority,'CRITICAL','URGENT','NORMAL'), id ASC"));
+            .isNull("dispatch_state")
+            .and(q -> q.eq("priority", WorkOrder.Priority.NORMAL).or()
+                .eq("priority", WorkOrder.Priority.URGENT).gt("response_due_at", LocalDateTime.now()))
+            .apply(OrderMapper.MATCH, actor.id())
+            .last("ORDER BY FIELD(priority,'URGENT','NORMAL'), id ASC"));
         decorateOrders(list);
         return list;
     }
@@ -116,15 +138,24 @@ public class OrderService {
     public WorkOrder claim(AuthService.Actor actor, long id) {
         identity.require(actor, WORKER);
         WorkOrder order = find(id);
+        LocalDateTime now = LocalDateTime.now();
         int rows = mapper.update(null, new UpdateWrapper<WorkOrder>()
             .eq("id", id)
             .eq("status", OPEN)
+            .isNull("dispatch_state")
+            .and(q -> q.eq("priority", WorkOrder.Priority.NORMAL).or()
+                .eq("priority", WorkOrder.Priority.URGENT).apply("response_due_at > CURRENT_TIMESTAMP(6)"))
+            .apply(OrderMapper.MATCH, actor.id())
             .set("status", ASSIGNED)
             .set("worker_id", actor.id())
+            .set("responded_at", now)
             .setSql("updated_at = CURRENT_TIMESTAMP"));
         if (rows != 1) {
+            if (!mapper.canHandle(actor.id(), id)) {
+                throw new ResponseStatusException(FORBIDDEN, "工单需要的技能不在你的擅长范围");
+            }
             LOG.warn("抢单失败：工单 {} 已被抢走或状态已变化，维修员 {}", id, actor.id());
-            throw new ResponseStatusException(CONFLICT, "工单状态已变化");
+            throw new ResponseStatusException(CONFLICT, "工单状态已变化或抢单已超时，请刷新待接池");
         }
         log(id, actor.id(), "CLAIM", ASSIGNED, "维修员 " + actor.id());
         notifications.send(order.studentId, "CLAIMED", id, "维修员 " + actor.name() + " 接了你的工单");
@@ -147,10 +178,12 @@ public class OrderService {
             .toList();
     }
 
+    @Transactional
     public WorkOrder start(AuthService.Actor actor, long id, String note) {
         return progress(actor, id, IN_PROGRESS, note);
     }
 
+    @Transactional
     public WorkOrder finish(AuthService.Actor actor, long id, String note) {
         return progress(actor, id, DONE, note);
     }
@@ -170,6 +203,7 @@ public class OrderService {
             .eq("id", id)
             .eq("worker_id", actor.id())
             .eq("status", from)
+            .isNull("dispatch_state")
             .set("status", to)
             .setSql("updated_at = CURRENT_TIMESTAMP"));
         if (rows != 1) {
@@ -306,6 +340,10 @@ public class OrderService {
     @Transactional
     public WorkOrder reassign(AuthService.Actor actor, long id, long workerId) {
         identity.require(actor, ADMIN);
+        WorkOrder order = find(id);
+        if (order.status == OPEN || order.dispatchState == WorkOrder.DispatchState.OFFERED) {
+            return dispatch.manualAssign(actor, id, workerId);
+        }
         AppUser target = userMapper.selectById(workerId);
         if (target == null) {
             throw new ResponseStatusException(NOT_FOUND, "目标账号不存在");
@@ -313,14 +351,18 @@ public class OrderService {
         if (!"WORKER".equals(target.role) || !Boolean.TRUE.equals(target.enabled)) {
             throw new ResponseStatusException(BAD_REQUEST, "只能改派给启用状态的维修员账号");
         }
-        WorkOrder order = find(id);
         long oldWorker = order.workerId == null ? 0 : order.workerId;
         int rows = mapper.update(null, new UpdateWrapper<WorkOrder>()
             .eq("id", id)
             .in("status", ASSIGNED, IN_PROGRESS)
+            .isNull("dispatch_state")
+            .apply(OrderMapper.MATCH, workerId)
             .set("worker_id", workerId)
             .setSql("updated_at = CURRENT_TIMESTAMP"));
         if (rows != 1) {
+            if (!mapper.canHandle(workerId, id)) {
+                throw new ResponseStatusException(BAD_REQUEST, "该维修员的技能与工单不匹配");
+            }
             throw new ResponseStatusException(CONFLICT, "工单状态已变化，不能改派");
         }
         log(id, actor.id(), "REASSIGN", order.status, "管理员改派：#" + oldWorker + " → #" + workerId);
@@ -404,6 +446,8 @@ public class OrderService {
     // 批量回填学生 / 维修员展示名（公开给管理员列表复用）。
     public void decorateOrders(List<WorkOrder> list) {
         if (list == null || list.isEmpty()) return;
+        Map<Long, String> skillNames = list.stream().anyMatch(o -> o.skillId != null)
+            ? skills.list().stream().collect(Collectors.toMap(RepairSkills.Skill::id, RepairSkills.Skill::name)) : Map.of();
         Set<Long> ids = new HashSet<>();
         for (WorkOrder o : list) {
             ids.add(o.studentId);
@@ -411,6 +455,7 @@ public class OrderService {
         }
         Map<Long, String> names = namesOf(ids);
         for (WorkOrder o : list) {
+            o.skillName = o.skillId == null ? null : skillNames.get(o.skillId);
             o.studentName = names.getOrDefault(o.studentId, "用户#" + o.studentId);
             o.workerName = o.workerId == null ? null : names.getOrDefault(o.workerId, "用户#" + o.workerId);
         }

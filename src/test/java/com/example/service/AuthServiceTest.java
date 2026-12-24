@@ -42,7 +42,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        auth = new AuthService(userMapper, sessionMapper, skillMapper, 24);
+        auth = new AuthService(userMapper, sessionMapper, skillMapper, org.mockito.Mockito.mock(RepairSkills.class), 24);
     }
 
     @Test

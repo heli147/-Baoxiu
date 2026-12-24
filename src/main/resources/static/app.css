@@ -1,3 +1,15 @@
+/* Repair skills */
+.skill-editor { padding: 12px; border: 1px solid var(--line, #ded8c9); border-radius: 14px; }
+.skill-input { display: flex; gap: 8px; }
+.skill-input input { min-width: 0; flex: 1; }
+.skill-input button { white-space: nowrap; }
+.skill-tags, .skill-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.skill-tags:empty, .skill-suggestions:empty { display: none; }
+.skill-admin { padding: 20px; }
+.skill-admin-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.skill-members { display: grid; gap: 10px; }
+.skill-members label { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+
 /* ============================================================
    DormCare · 宿舍报修系统  —  设计系统
    ============================================================ */
@@ -924,3 +936,11 @@ tbody tr:last-child td{border-bottom:none}
   .modal-head.ai-modal-head{padding:16px 18px 13px}
   .modal-foot.ai-modal-foot{padding:12px 10px}
 }
+
+[hidden] { display: none !important; }
+#dutyToggle { margin-top: 8px; }
+.dispatch-clock { display: inline-block; color: #9a3412; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dispatch-summary { margin-bottom: 16px; }
+.dispatch-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 8px; }
+.dispatch-metrics span { padding: 9px 10px; border-radius: 8px; background: #fff3e3; color: #78350f; font-size: 13px; }
+.dispatch-metrics b { display: block; margin-top: 3px; font-size: 17px; }

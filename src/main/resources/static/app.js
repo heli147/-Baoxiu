@@ -23,6 +23,15 @@ const STATUS = {
 };
 const ROLE_LABEL = { STUDENT: '学生', WORKER: '维修员', ADMIN: '管理员' };
 const ACTION_META = {
+  DISPATCH: { label: '发出派单', icon: 'bell', tone: 'rose' },
+  OFFER_ACCEPT: { label: '确认派单', icon: 'check', tone: 'green' },
+  OFFER_REJECT: { label: '拒绝派单', icon: 'x', tone: 'amber' },
+  OFFER_LATE: { label: '确认超时', icon: 'clock', tone: 'rose' },
+  POOL_LATE: { label: '抢单超时', icon: 'clock', tone: 'rose' },
+  POOL_REOPEN: { label: '回到待接池', icon: 'inbox', tone: 'blue' },
+  SKILL: { label: '确认维修技能', icon: 'wrench', tone: 'blue' },
+  MANUAL: { label: '转人工调度', icon: 'user', tone: 'amber' },
+  PRIORITY: { label: '调整等级', icon: 'arrow-up', tone: 'blue' },
   CREATE:   { label: '提交报修', icon: 'plus',    tone: 'blue' },
   CLAIM:    { label: '维修员接单', icon: 'user',  tone: 'violet' },
   START:    { label: '开始维修', icon: 'wrench',  tone: 'amber' },
@@ -59,7 +68,8 @@ const MENUS = {
   ADMIN: [
     { id: 'admin-dash',   label: '数据看板', icon: 'chart' },
     { id: 'admin-orders', label: '工单管理', icon: 'list' },
-    { id: 'admin-users',  label: '账号管理', icon: 'users' }
+    { id: 'admin-users',  label: '账号管理', icon: 'users' },
+    { id: 'admin-skills', label: '维修技能', icon: 'wrench' }
   ]
 };
 const PAGE_META = {
@@ -68,11 +78,12 @@ const PAGE_META = {
   'student-orders': ['我的报修', '跟踪每一张报修单的处理进度'],
   'board':          ['维修员榜', '按平均分从高到低排序 · 同分时评价数多者优先'],
   'worker-home':    ['工作台', '今天的任务与评分一目了然'],
-  'worker-pool':    ['待接池', '紧急工单优先展示，先到先得'],
+  'worker-pool':    ['待接池', '仅展示与你的技能匹配的工单，紧急单优先'],
   'worker-tasks':   ['我的任务', '开工、完工与现场照片上传'],
   'admin-dash':     ['数据看板', '平台运行状况与工单趋势'],
   'admin-orders':   ['工单管理', '全部工单筛选、改派与导出'],
-  'admin-users':    ['账号管理', '管理学生与维修员账号']
+  'admin-users':    ['账号管理', '管理学生与维修员账号'],
+  'admin-skills':   ['维修技能', '维护其他维修技能、别名与维修人员']
 };
 
 const state = {
@@ -179,9 +190,9 @@ function priorityBadge(p, force = false) {
   const m = PRIORITY[p] || PRIORITY.NORMAL;
   return `<span class="badge pri-${esc(p)}">${icon(m.icon)}${esc(m.label)}</span>`;
 }
-function catChip(cat) {
+function catChip(cat, order) {
   const c = CATEGORY[cat] || CATEGORY.OTHER;
-  return `<span class="badge" style="background:${c.bg};color:${c.color}">${icon(c.icon)}${c.label}</span>`;
+  return `<span class="badge" style="background:${c.bg};color:${c.color}">${icon(c.icon)}${esc(order ? orderSkillLabel(order) : c.label)}</span>`;
 }
 function emptyHtml(ic, title, desc = '', btnText = '', btnOnclick = '') {
   return `<div class="empty"><span class="em-ic">${icon(ic)}</span><b>${esc(title)}</b>${desc ? `<span>${esc(desc)}</span>` : ''}${btnText ? `<button class="btn btn-primary btn-sm" type="button" onclick="${btnOnclick}">${esc(btnText)}</button>` : ''}</div>`;
@@ -314,6 +325,8 @@ function enterApp() {
   $('authView').classList.add('hidden');
   $('appView').classList.remove('hidden');
   renderUserChrome();
+  $('dutyToggle').hidden = state.user.role !== 'WORKER';
+  refreshDuty().catch(e => toast(e.message, 'err'));
   const items = MENUS[state.user.role] || [];
   if (items.length) navigate(items[0].id);
   refreshUnread();
@@ -335,6 +348,11 @@ function studentActionsHtml(o) {
 function workerActionsHtml(o) {
   const b = [];
   b.push(`<button class="btn btn-ghost btn-sm" type="button" onclick="showDetail(${o.id})">详情</button>`);
+  if (o.dispatchState === 'OFFERED') {
+    b.push(`<button class="btn btn-primary btn-sm" type="button" onclick="respondDispatch(${o.id},true)">确认接单</button>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="showDecline(${o.id})">无法处理</button>`);
+    return b.join('');
+  }
   if (o.status === 'ASSIGNED') b.push(`<button class="btn btn-primary btn-sm" type="button" onclick="progressModal(${o.id},'start')">${icon('wrench')}开工</button>`);
   if (o.status === 'IN_PROGRESS') b.push(`<button class="btn btn-primary btn-sm" type="button" onclick="progressModal(${o.id},'finish')">${icon('check')}完工</button>`);
   return b.join('');
@@ -344,14 +362,15 @@ function orderCardHtml(o, role) {
   const acts = role === 'STUDENT' ? studentActionsHtml(o) : workerActionsHtml(o);
   const person = role === 'STUDENT'
     ? (o.status === 'CANCELLED' ? `<span>${icon('x')}报修已取消</span>`
+      : o.dispatchState === 'MANUAL' ? `<span>${icon('clock')}管理员协调中</span>`
       : o.workerName ? `<span>${icon('wrench')}${esc(o.workerName)}</span>` : `<span>${icon('clock')}等待接单</span>`)
     : `<span>${icon('user')}${esc(o.studentName || ('学生 #' + o.studentId))}</span>`;
   return `<div class="order-card">
     <span class="oc-icon" style="background:${c.bg};color:${c.color}">${icon(c.icon)}</span>
     <div class="oc-main">
-      <div class="oc-top"><span class="oc-id">#${o.id}</span>${statusBadge(o.status)}${priorityBadge(o.priority)}${o.reviewed ? `<span class="rate-inline">${starsHtml(o.rating)}</span>` : ''}</div>
+      <div class="oc-top"><span class="oc-id">#${o.id}</span>${dispatchBadge(o) + dispatchClock(o)}${priorityBadge(o.priority)}${o.reviewed ? `<span class="rate-inline">${starsHtml(o.rating)}</span>` : ''}</div>
       <p class="oc-desc" title="${esc(o.description)}">${esc(o.description)}</p>
-      <div class="oc-meta"><span>${icon('pin')}${esc(o.room)}</span>${person}<span>${icon('clock')}${timeAgo(o.createdAt)}</span></div>
+      <div class="oc-meta"><span>${esc(orderSkillLabel(o))}</span><span>${icon('pin')}${esc(o.room)}</span>${person}<span>${icon('clock')}${timeAgo(o.createdAt)}</span></div>
     </div>
     <div class="oc-actions">${acts}</div>
   </div>`;
@@ -369,7 +388,7 @@ function studentHomeOrderRow(o) {
   const summary = lines.join(' ').trim();
   const badge = o.status === 'DONE' && !o.reviewed
     ? `<span class="badge st-REVIEW">${icon('star')}待评价</span>`
-    : statusBadge(o.status);
+    : dispatchBadge(o) + dispatchClock(o);
   return `<tr>
     <th scope="row">
       <div class="recent-repair">
@@ -498,6 +517,7 @@ function resetCreateForm() {
   updateDescriptionCount();
   const first = document.querySelector('#catPick input[value="PLUMBING"]'); if (first) first.checked = true;
   const normal = document.querySelector('#priPick input[value="NORMAL"]'); if (normal) normal.checked = true;
+  syncOtherSkillField();
   document.dispatchEvent(new CustomEvent('repair:reset'));
 }
 async function submitCreateForm() {
@@ -509,6 +529,8 @@ async function submitCreateForm() {
   if (!desc) { toast('请填写故障描述', 'err'); $('fDesc').focus(); return; }
   const payload = {
     category: catEl ? catEl.value : 'PLUMBING',
+    skillId: catEl?.value === 'OTHER' ? Number($('fOtherSkill').value) || null : null,
+    skillRequest: catEl?.value === 'OTHER' && !$('fOtherSkill').value ? $('fSkillRequest').value.trim() || null : null,
     priority: priEl ? priEl.value : 'NORMAL',
     room,
     contactPhone: $('fPhone').value.trim() || null,
@@ -524,7 +546,8 @@ async function submitCreateForm() {
       const fd = new FormData(); fd.append('file', it.file);
       try { await api(`/api/orders/${order.id}/images`, { method: 'POST', body: fd }); ok++; } catch (e) { fail++; }
     }
-    toast(`报修成功：工单 #${order.id}${ok ? `，已上传 ${ok} 张照片` : ''}${fail ? `，${fail} 张照片上传失败` : ''}`);
+    const escalation = order.priority !== payload.priority ? `，已按${PRIORITY[order.priority].label}处理` : '';
+    toast(`报修成功：工单 #${order.id}${escalation}${ok ? `，已上传 ${ok} 张照片` : ''}${fail ? `，${fail} 张照片上传失败` : ''}`);
     resetCreateForm();
     navigate('student-orders');
   } catch (e) {
@@ -747,7 +770,7 @@ function poolCardHtml(o) {
   return `<div class="pool-card ${pr === 'URGENT' ? 'urgent' : ''}${pr === 'CRITICAL' ? 'critical' : ''}">
     <div class="pc-head">
       <span class="oc-icon" style="background:${c.bg};color:${c.color}">${icon(c.icon)}</span>
-      <div class="pc-title"><b>${c.label}故障</b><span class="pc-id">#${o.id} · ${esc(o.studentName || '报修学生')}</span></div>
+      <div class="pc-title"><b>${esc(orderSkillLabel(o))}</b><span class="pc-id">#${o.id} · ${esc(o.studentName || '报修学生')}</span></div>
       ${priorityBadge(pr, true)}
     </div>
     <p class="pc-desc">${esc(o.description)}</p>
@@ -757,7 +780,7 @@ function poolCardHtml(o) {
       ${o.expectTime ? `<span>${icon('calendar')}期望：${esc(o.expectTime)}</span>` : ''}
     </div>
     <div class="pc-foot">
-      <span class="pc-wait">已等待 ${waitText(o.createdAt)}</span>
+      <span class="pc-wait">${dispatchClock(o) || ('已等待 ' + waitText(o.createdAt))}</span>
       <button class="btn btn-primary btn-sm" type="button" onclick="claimOrder(${o.id})">${icon('zap')}立即抢单</button>
     </div>
   </div>`;
@@ -785,7 +808,9 @@ function renderPool() {
   });
   $('poolList').innerHTML = list.length
     ? list.map(poolCardHtml).join('')
-    : `<div style="grid-column:1/-1">${emptyHtml('inbox', '待接池暂时是空的', '有新工单时会出现在这里，稍后再来看看', '刷新', 'loadPool()')}</div>`;
+    : `<div style="grid-column:1/-1">${state.user.skills?.length
+      ? emptyHtml('inbox', '暂无符合条件的待接工单', '待接池只显示与你的技能匹配的工单', '刷新', 'loadPool()')
+      : emptyHtml('wrench', '请先设置擅长类别', '保存维修技能后即可查看匹配的待接工单', '完善技能', 'openProfile()')}</div>`;
 }
 async function claimOrder(id) {
   const ok = await confirmDialog({ title: '确认抢单', text: `抢下工单 #${id} 后，你将成为该工单的负责人，请及时联系报修学生并上门处理。`, okText: '确认抢单' });
@@ -794,7 +819,7 @@ async function claimOrder(id) {
     await api(`/api/orders/${id}/claim`, { method: 'POST' });
     toast(`抢单成功，工单 #${id} 已归你负责`);
   } catch (e) {
-    toast(e.status === 409 ? '手慢了，这单已被其他维修员抢走' : e.message, 'err');
+    toast(e.message, 'err');
   }
   reloadCurrentPage(); refreshUnread();
 }
@@ -923,11 +948,21 @@ function detailActionsHtml(o, review) {
     }
   }
   if (state.user.role === 'WORKER' && o.workerId === uid) {
-    if (o.status === 'ASSIGNED') b.push(`<button class="btn btn-primary" type="button" onclick="progressModal(${o.id},'start')">${icon('wrench')}开工</button>`);
+    if (o.dispatchState === 'OFFERED') {
+    b.push(`<button class="btn btn-primary btn-sm" type="button" onclick="respondDispatch(${o.id},true)">确认接单</button>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="showDecline(${o.id})">无法处理</button>`);
+    return b.join('');
+  }
+  if (o.status === 'ASSIGNED') b.push(`<button class="btn btn-primary" type="button" onclick="progressModal(${o.id},'start')">${icon('wrench')}开工</button>`);
     if (o.status === 'IN_PROGRESS') b.push(`<button class="btn btn-primary" type="button" onclick="progressModal(${o.id},'finish')">${icon('check')}完工</button>`);
   }
-  if (state.user.role === 'ADMIN' && ['ASSIGNED', 'IN_PROGRESS'].includes(o.status)) {
-    b.push(`<button class="btn btn-soft" type="button" onclick="showReassign(${o.id})">${icon('refresh')}改派负责人</button>`);
+  if (state.user.role === 'ADMIN') {
+    if (['OPEN', 'ASSIGNED', 'IN_PROGRESS'].includes(o.status)) {
+      b.push(`<button class="btn btn-soft" type="button" onclick="showReassign(${o.id})">${icon('refresh')}${o.status === 'OPEN' ? '指派维修员' : '改派负责人'}</button>`);
+    }
+    if (canSetOrderSkill(o)) {
+      b.push(`<button class="btn btn-soft" type="button" onclick="editOrderSkill(${o.id})">确认维修技能</button>`);
+    }
   }
   return b.join('');
 }
@@ -939,11 +974,11 @@ function renderDetail() {
     || (state.user.role === 'WORKER' && o.workerId === uid && ['ASSIGNED', 'IN_PROGRESS'].includes(o.status));
   const actions = detailActionsHtml(o, review);
   const html = `
-    ${modalHeader(`工单 #${o.id}`, `${CATEGORY[o.category] ? CATEGORY[o.category].label : o.category}故障 · 提交于 ${fmtTime(o.createdAt)}`)}
+    ${modalHeader(`工单 #${o.id}`, `${esc(orderSkillLabel(o))} · 提交于 ${fmtTime(o.createdAt)}`)}
     <div class="detail-hero">
       <span class="oc-icon" style="background:${c.bg};color:${c.color}">${icon(c.icon)}</span>
       <div style="flex:1;min-width:0">
-        <div class="oc-top">${statusBadge(o.status)}${priorityBadge(o.priority, true)}${o.reviewed ? `<span class="rate-inline">${starsHtml(o.rating)} 已评价</span>` : ''}</div>
+        <div class="oc-top">${dispatchBadge(o) + dispatchClock(o)}${priorityBadge(o.priority, true)}${o.reviewed ? `<span class="rate-inline">${starsHtml(o.rating)} 已评价</span>` : ''}</div>
         <p class="detail-desc">${esc(o.description)}</p>
       </div>
     </div>
@@ -1028,7 +1063,7 @@ function closeLightbox() {
 async function loadAdminDash() {
   const page = $('page-admin-dash');
   page.innerHTML = `<div class="kpi-grid">${'<div class="skeleton" style="height:84px;border-radius:16px"></div>'.repeat(5)}</div><div class="chart-grid"><div class="skeleton" style="height:250px;border-radius:16px"></div><div class="skeleton" style="height:250px;border-radius:16px"></div></div>`;
-  const d = await api('/api/admin/dashboard');
+  const [d, allOrders] = await Promise.all([api('/api/admin/dashboard'), api('/api/admin/orders')]);
   const o = d.overview;
   const pending = o.open + o.assigned + o.inProgress;
   const weekNew = d.daily.reduce((s, x) => s + x.count, 0);
@@ -1128,6 +1163,7 @@ async function loadAdminDash() {
         <tbody>${rankRows}</tbody>
       </table></div>
     </div>`;
+  page.insertAdjacentHTML('afterbegin', urgentSummary(allOrders));
 }
 
 /* ---------- 管理员：工单管理 ---------- */
@@ -1148,6 +1184,7 @@ function filteredAdminOrders() {
 async function loadAdminOrders() {
   $('adminOrdersBody').innerHTML = `<tr><td colspan="10"><div class="skeleton" style="height:32px"></div></td></tr>`;
   state.adminOrders = await api('/api/admin/orders');
+  $('orderDispatchSummary').innerHTML = urgentSummary(state.adminOrders);
   renderAdminOrders();
 }
 function renderAdminOrders() {
@@ -1157,20 +1194,21 @@ function renderAdminOrders() {
   const page = Math.max(1, state.aoFilters.page);
   const rows = list.slice((page - 1) * AO_PAGE_SIZE, page * AO_PAGE_SIZE);
   $('adminOrdersBody').innerHTML = rows.length ? rows.map(o => {
-    const canReassign = ['ASSIGNED', 'IN_PROGRESS'].includes(o.status);
+    const canReassign = ['OPEN', 'ASSIGNED', 'IN_PROGRESS'].includes(o.status);
     return `<tr>
       <td><span class="cell-main">#${o.id}</span></td>
       <td><div class="table-user">${avatar(o.studentName || '?', 30)}<div><b>${esc(o.studentName || '-')}</b></div></div></td>
-      <td>${catChip(o.category)}</td>
+      <td>${catChip(o.category, o)}</td>
       <td>${esc(o.room)}</td>
       <td><div class="cell-desc" title="${esc(o.description)}">${esc(o.description)}</div></td>
       <td>${priorityBadge(o.priority, true)}</td>
-      <td>${statusBadge(o.status)}</td>
+      <td>${dispatchBadge(o) + dispatchClock(o)}</td>
       <td>${o.workerName ? esc(o.workerName) : '<span class="muted">—</span>'}</td>
       <td><span class="cell-sub">${fmtTime(o.createdAt)}</span></td>
       <td><div class="actions">
         <button class="btn btn-ghost btn-sm" type="button" onclick="showDetail(${o.id})">详情</button>
-        ${canReassign ? `<button class="btn btn-soft btn-sm" type="button" onclick="showReassign(${o.id})">改派</button>` : ''}
+        ${o.status === 'OPEN' || o.dispatchState === 'OFFERED' ? `<button class="btn btn-ghost btn-sm" type="button" onclick="priorityEditor(${o.id})">调级</button>` : ''}
+        ${canReassign ? `<button class="btn btn-soft btn-sm" type="button" onclick="showReassign(${o.id})">${o.status === 'OPEN' ? '指派' : '改派'}</button>` : ''}
       </div></td>
     </tr>`;
   }).join('') : `<tr><td colspan="10">${emptyHtml('list', '没有符合条件的工单', '试试调整筛选条件或关键字')}</td></tr>`;
@@ -1191,7 +1229,7 @@ function exportOrdersCsv() {
   if (!rows.length) { toast('当前筛选条件下没有可导出的工单', 'err'); return; }
   const head = ['单号', '报修学生', '类别', '宿舍', '联系电话', '期望上门时间', '故障描述', '紧急程度', '状态', '负责人', '提交时间', '更新时间'];
   const lines = [head, ...rows.map(o => [
-    o.id, o.studentName || '', (CATEGORY[o.category] || CATEGORY.OTHER).label, o.room,
+    o.id, o.studentName || '', orderSkillLabel(o), o.room,
     o.contactPhone || '', o.expectTime || '', o.description,
     (PRIORITY[o.priority || 'NORMAL'] || PRIORITY.NORMAL).label, (STATUS[o.status] || { label: o.status }).label,
     o.workerName || '', fmtTime(o.createdAt), fmtTime(o.updatedAt)
@@ -1207,19 +1245,23 @@ function exportOrdersCsv() {
 }
 async function showReassign(id) {
   try {
-    const users = await api('/api/admin/users');
-    const workers = users.filter(u => u.role === 'WORKER' && u.enabled);
-    if (!workers.length) { toast('没有可改派的启用维修员', 'err'); return; }
-    const cur = state.adminOrders.find(o => o.id === id);
-    openModal(`${modalHeader('改派工单 #' + id, '仅已接单 / 维修中的工单可以改派负责人')}
+    const [order, workers] = await Promise.all([
+      api(`/api/orders/${id}`), api(`/api/admin/dispatch/workers?orderId=${id}`)
+    ]);
+    workers.sort((a, b) => (b.onDuty - a.onDuty) || (a.activeLoad - b.activeLoad) || (b.averageRating - a.averageRating) || (a.id - b.id));
+    const label = order.status === 'OPEN' ? '指派' : '改派';
+    const canChangeSkill = canSetOrderSkill(order);
+    openModal(`${modalHeader(label + '工单 #' + id, '所需技能 · ' + esc(orderSkillLabel(order)))}
       <div class="form-stack">
-        <label class="field"><span>新负责人</span>
-          <select id="raWorker">${workers.map(w =>
-            `<option value="${w.id}" ${cur && cur.workerId === w.id ? 'selected' : ''}>${esc(w.displayName)}（@${esc(w.username)} · #${w.id}）</option>`).join('')}</select>
-        </label>
+        ${workers.length ? `<label class="field"><span>符合技能要求的维修员（${workers.length} 人）</span>
+          <select id="raWorker">
+            ${workers.map(w => `<option value="${w.id}">${esc(w.displayName)}（${w.onDuty ? '值班' : '未值班'} · ${w.activeLoad} 项任务 · ${w.averageRating ? w.averageRating.toFixed(1) + ' 分' : '暂无评分'} · ${esc([...w.skills.filter(key => key !== 'OTHER').map(key => CATEGORY[key]?.label), ...w.otherSkills].join('、'))}）</option>`).join('')}
+          </select>
+        </label>` : `<p class="muted">${order.category === 'OTHER' && !order.skillId ? '请先确认所需维修技能。' : '暂无启用且技能匹配的维修员，请联系具备对应技能的人员。'}</p>`}
         <div class="modal-foot">
           <button class="btn btn-ghost" type="button" onclick="closeModal()">取消</button>
-          <button class="btn btn-primary" type="button" onclick="submitReassign(${id})">确认改派</button>
+          ${canChangeSkill ? `<button class="btn btn-soft" type="button" onclick="editOrderSkill(${id})">确认维修技能</button>` : ''}
+          <button class="btn btn-primary" type="button" onclick="submitReassign(${id})" ${workers.length ? '' : 'disabled'}>确认${label}</button>
         </div>
       </div>`);
   } catch (e) { toast(e.message, 'err'); }
@@ -1325,10 +1367,18 @@ async function openNotif() {
   } catch (e) { toast(e.message, 'err'); }
 }
 async function openNotifItem(id, orderId) {
-  try { await api(`/api/notifications/${id}/read`, { method: 'POST' }); } catch (e) { /* ignore */ }
+  let notice;
+  try { notice = await api(`/api/notifications/${id}/read`, { method: 'POST' }); } catch (e) { /* ignore */ }
   refreshUnread();
   if (orderId) {
     closeNotif();
+    if (notice?.type === 'DISPATCH' && state.user.role === 'WORKER') {
+      const tasks = await api('/api/orders/tasks').catch(() => []);
+      if (!tasks.some(order => order.id === orderId)) {
+        navigate('worker-pool');
+        return;
+      }
+    }
     showDetail(orderId);
   } else {
     openNotif();
@@ -1368,7 +1418,7 @@ function openProfile() {
             `<label class="chip-check"><input type="checkbox" value="${k}" ${skills.includes(k) ? 'checked' : ''}><span>${c.label}</span></label>`).join('')}
         </div>
       </div>
-      <label class="field"><span>补充说明（选填）</span><input id="pfNote" maxlength="100" value="${esc(u.skillNote || '')}" placeholder="例如：开锁、疏通、换纱窗"></label>` : ''}
+      <div id="pfOtherSkills"></div>` : ''}
       <button class="btn btn-primary" type="button" onclick="saveProfile()">保存资料</button>
     </div>
     <div class="profile-divider"><span>修改密码</span></div>
@@ -1381,6 +1431,15 @@ function openProfile() {
       <button class="btn btn-ghost" type="button" onclick="changePassword()">修改密码</button>
       <small class="muted">修改密码后需要重新登录。</small>
     </div>`);
+  if (isWorker) {
+    // 个人中心打开时读取当前标签，包含管理员刚维护的技能。
+    const editor = mountSkillEditor('pfOtherSkills', 'pfSkills', u.skillNote);
+    api('/api/workers/me/skills').then(data => {
+      if (!$('pfOtherSkills')?.contains(editor.root) || editor.edited()) return;
+      document.querySelectorAll('#pfSkills input').forEach(input => { input.checked = data.skills.includes(input.value); });
+      editor.set(data.otherSkills);
+    }).catch(() => {});
+  }
 }
 async function saveProfile() {
   const displayName = ($('pfName').value || '').trim();
@@ -1389,7 +1448,8 @@ async function saveProfile() {
   const payload = { displayName };
   if (isWorker) {
     payload.skills = [...document.querySelectorAll('#pfSkills input:checked')].map(i => i.value);
-    payload.skillNote = ($('pfNote').value || '').trim() || null;
+    try { payload.skillNote = readSkillEditor('pfOtherSkills', payload.skills); }
+    catch (e) { toast(e.message, 'err'); return; }
   }
   try {
     const res = await api('/api/auth/profile', { method: 'PUT', body: JSON.stringify(payload) });
@@ -1436,7 +1496,7 @@ function switchAuthTab(tab) {
 /* ---------- 页面加载器 ---------- */
 const LOADERS = {
   'student-home': loadStudentHome,
-  'create': async () => {},
+  'create': () => loadStudentSkills(),
   'student-orders': loadMyOrders,
   'board': async () => { renderBoardTabs(); await loadBoard(); },
   'worker-home': loadWorkerHome,
@@ -1444,7 +1504,8 @@ const LOADERS = {
   'worker-tasks': loadWorkerTasks,
   'admin-dash': loadAdminDash,
   'admin-orders': loadAdminOrders,
-  'admin-users': loadAdminUsers
+  'admin-users': loadAdminUsers,
+  'admin-skills': () => loadAdminSkills()
 };
 
 /* ---------- 事件绑定 ---------- */
@@ -1479,8 +1540,8 @@ function bindEvents() {
     const roleEl = document.querySelector('input[name="rgRole"]:checked');
     const role = roleEl ? roleEl.value : 'STUDENT';
     const skills = role === 'WORKER' ? [...document.querySelectorAll('#rgSkills input:checked')].map(i => i.value) : [];
-    const skillNote = role === 'WORKER' ? (($('rgSkillNote').value || '').trim() || null) : null;
     try {
+      const skillNote = role === 'WORKER' ? readSkillEditor('rgOtherSkills', skills) : null;
       const res = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({
         username: $('rgUser').value.trim(), password: $('rgPass').value, role,
         displayName: ($('rgName').value || '').trim() || null, skills, skillNote
@@ -1533,10 +1594,143 @@ function bindEvents() {
     }
   });
   setInterval(() => refreshUnread(), 30000);
+  setInterval(pollDispatch, 5000);
+  setInterval(tickDispatchClocks, 1000);
 }
 
-/* ---------- 启动 ---------- */
-(async function init() {
+function dispatchBadge(o) {
+  if (o.dispatchState === 'OFFERED') return '<span class="badge pri-CRITICAL">待确认派单</span>';
+  if (o.dispatchState === 'MANUAL') return '<span class="badge pri-CRITICAL">待人工调度</span>';
+  if (o.status === 'OPEN' && o.priority === 'CRITICAL') return '<span class="badge pri-CRITICAL">正在派单</span>';
+  return statusBadge(o.status);
+}
+
+function dispatchClock(o) {
+  const offer = o.dispatchState === 'OFFERED';
+  const due = offer ? o.offerDueAt : o.status === 'OPEN' && o.priority === 'URGENT' && !o.dispatchState ? o.responseDueAt : null;
+  if (due) return '<span class="dispatch-clock" data-due="' + esc(due) + '">' + (offer ? '确认' : '抢单') + '剩余 <b>…</b></span>';
+  if (!o.respondedAt || !['ASSIGNED', 'IN_PROGRESS'].includes(o.status)) return '';
+  const arrival = o.priority === 'CRITICAL' && o.status === 'ASSIGNED';
+  if (!arrival && o.priority !== 'URGENT') return '';
+  const target = new Date(o.respondedAt).getTime() + (arrival ? 30 : 240) * 60000;
+  if (!Number.isFinite(target)) return '';
+  return '<span class="dispatch-clock" data-due="' + new Date(target).toISOString() + '">' +
+    (arrival ? '到场目标' : '完工目标') + '剩余 <b>…</b></span>';
+}
+
+function tickDispatchClocks() {
+  document.querySelectorAll('[data-due]').forEach(el => {
+    const seconds = Math.max(0, Math.ceil((new Date(el.dataset.due).getTime() - Date.now()) / 1000));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    el.querySelector('b').textContent = seconds
+      ? (hours ? hours + ' 小时 ' : '') + minutes + ' 分 ' + String(seconds % 60).padStart(2, '0') + ' 秒'
+      : '已超时';
+  });
+}
+
+async function refreshDuty() {
+  if (state.user?.role !== 'WORKER') return;
+  const result = await api('/api/workers/me/duty');
+  $('dutyToggle').textContent = result.onDuty ? '值班中 · 点击下班' : '未值班 · 开始值班';
+  $('dutyToggle').setAttribute('aria-pressed', result.onDuty);
+}
+
+async function toggleDuty() {
+  const button = $('dutyToggle');
+  button.disabled = true;
+  try {
+    await api('/api/workers/me/duty', {
+      method: 'PUT', body: JSON.stringify({onDuty: button.getAttribute('aria-pressed') !== 'true'})
+    });
+    await refreshDuty();
+  } catch (e) { toast(e.message, 'err'); }
+  finally { button.disabled = false; }
+}
+
+function showDecline(id) {
+  openModal(modalHeader('无法处理 · 工单 #' + id, '提交后系统会寻找其他值班维修员') +
+    '<div class="form-stack"><label class="field"><span>原因</span><textarea id="declineReason" maxlength="160"></textarea></label>' +
+    '<button class="btn btn-primary" type="button" onclick="respondDispatch(' + id + ',false)">提交原因</button></div>');
+}
+
+async function respondDispatch(id, accept) {
+  const reason = accept ? null : $('declineReason').value.trim();
+  if (!accept && !reason) { toast('请输入无法处理的原因', 'err'); return; }
+  try {
+    await api('/api/orders/' + id + '/dispatch-response', {method: 'POST', body: JSON.stringify({accept, reason})});
+    closeModal(); toast(accept ? '已确认接单' : '已提交，系统继续调度');
+    reloadCurrentPage(); refreshUnread();
+  } catch (e) { toast(e.message, 'err'); if (e.status === 409) reloadCurrentPage(); }
+}
+
+function priorityEditor(id) {
+  const order = state.adminOrders.find(item => item.id === id);
+  if (!order) return;
+  openModal(modalHeader('调整工单等级 #' + id, '等级变更后将重新计算抢单或派单时限') +
+    '<div class="form-stack"><label class="field"><span>新等级</span><select id="dispatchPriority">' +
+    Object.entries(PRIORITY).map(([key, value]) => '<option value="' + key + '"' +
+      (key === order.priority ? ' selected' : '') + '>' + value.label + '</option>').join('') +
+    '</select></label><label class="field"><span>调整原因</span><textarea id="priorityReason" maxlength="160"></textarea></label>' +
+    '<button class="btn btn-primary" type="button" onclick="saveDispatchPriority(' + id + ')">保存等级</button></div>');
+}
+
+async function saveDispatchPriority(id) {
+  const reason = $('priorityReason').value.trim();
+  if (!reason) { toast('请输入调整原因', 'err'); return; }
+  try {
+    await api('/api/admin/orders/' + id + '/priority', {
+      method: 'PUT', body: JSON.stringify({priority: $('dispatchPriority').value, reason})
+    });
+    closeModal(); toast('已调整工单等级'); reloadCurrentPage();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function urgentSummary(orders) {
+  const current = orders.filter(o => !['DONE', 'CANCELLED'].includes(o.status));
+  const critical = current.filter(o => o.priority === 'CRITICAL' && !o.respondedAt);
+  const urgent = current.filter(o => o.priority === 'URGENT' && o.status !== 'OPEN' && o.dispatchState !== 'OFFERED');
+  const overdue = current.filter(o => (o.responseDueAt && !o.respondedAt && new Date(o.responseDueAt) <= Date.now())
+    || (o.offerDueAt && new Date(o.offerDueAt) <= Date.now()));
+  const manual = current.filter(o => o.dispatchState === 'MANUAL');
+  const measured = orders.filter(o => o.responseDueAt && (o.respondedAt ||
+    (o.status !== 'CANCELLED' && new Date(o.responseDueAt) <= Date.now())));
+  const onTime = measured.filter(o => o.respondedAt && new Date(o.respondedAt) <= new Date(o.responseDueAt));
+  const rate = measured.length ? Math.round(onTime.length / measured.length * 100) + '%' : '暂无数据';
+  const action = state.page === 'admin-dash'
+    ? `<button type="button" class="btn btn-soft btn-sm" onclick="navigate('admin-orders')">进入工单管理</button>` : '';
+  return '<section class="card dispatch-summary"><h3 class="card-title">工单调度 ' + action +
+    '</h3><div class="dispatch-metrics"><span>特急待响应 <b>' + critical.length +
+    '</b></span><span>紧急处理中 <b>' + urgent.length +
+    '</b></span><span>待人工调度 <b>' + manual.length +
+    '</b></span><span>已超时未响应 <b>' + overdue.length +
+    '</b></span><span>按时响应率 <b>' + rate + '</b></span></div></section>';
+}
+
+let dispatchNotificationUser = '';
+let latestDispatchNotice = 0;
+async function pollDispatch() {
+  if (!state.user || !state.token) return;
+  const token = state.token;
+  if (dispatchNotificationUser !== token) {
+    dispatchNotificationUser = token;
+    latestDispatchNotice = 0;
+  }
+  try {
+    const notices = await api('/api/notifications');
+    if (state.token !== token) return;
+    const notice = notices.find(n => n.type === 'DISPATCH' && !n.readFlag && n.id > latestDispatchNotice);
+    if (!notice) return;
+    latestDispatchNotice = notice.id;
+    toast(notice.content, 'info');
+    refreshUnread();
+    if (['worker-home', 'worker-tasks', 'worker-pool', 'student-home', 'student-orders', 'admin-orders', 'admin-dash'].includes(state.page)
+      && $('modal').classList.contains('hidden')) reloadCurrentPage();
+  } catch (e) { /* 下次轮询重试 */ }
+}
+
+ /* ---------- 启动 ---------- */
+document.addEventListener('DOMContentLoaded', async function init() {
   state.auFilters = { role: '', status: '', keyword: '' };
   bindEvents();
   let saved = null;
@@ -1546,9 +1740,16 @@ function bindEvents() {
     state.user = saved.user;
     try {
       await api('/api/auth/me');
+      if (state.user.role === 'WORKER') {
+        const current = await api('/api/workers/me/skills').catch(() => null);
+        if (current) {
+          state.user.skills = current.skills;
+          state.user.skillNote = current.otherSkills.join('、');
+        }
+      }
       enterApp();
       return;
     } catch (e) { /* 令牌失效 */ }
   }
   doLogoutLocal();
-})();
+});

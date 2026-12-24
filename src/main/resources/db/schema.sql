@@ -70,6 +70,41 @@ CREATE TABLE IF NOT EXISTS user_session (
     CONSTRAINT fk_session_user FOREIGN KEY (user_id) REFERENCES app_user(id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS repair_skill (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(30) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS repair_skill_term (
+    term VARCHAR(100) COLLATE utf8mb4_bin PRIMARY KEY,
+    label VARCHAR(30) NOT NULL,
+    skill_id BIGINT NOT NULL,
+    canonical BOOLEAN NOT NULL,
+    FOREIGN KEY (skill_id) REFERENCES repair_skill(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS worker_repair_skill (
+    user_id BIGINT NOT NULL,
+    skill_id BIGINT NOT NULL,
+    PRIMARY KEY (user_id, skill_id),
+    FOREIGN KEY (user_id) REFERENCES app_user(id),
+    FOREIGN KEY (skill_id) REFERENCES repair_skill(id)
+) ENGINE=InnoDB;
+
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='work_order' AND column_name='skill_id'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN skill_id BIGINT NULL, ADD FOREIGN KEY (skill_id) REFERENCES repair_skill(id)');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='work_order' AND column_name='skill_request'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN skill_request VARCHAR(30) NULL');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 -- 旧库补齐 app_user.skill_note（幂等：列不存在时才新增）。
 SET @col_missing = (SELECT COUNT(*) FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_user' AND COLUMN_NAME = 'skill_note');
@@ -190,3 +225,46 @@ SET @ddl_session_created := IF(@idx_session_created = 0,
 PREPARE stmt_session_created FROM @ddl_session_created;
 EXECUTE stmt_session_created;
 DEALLOCATE PREPARE stmt_session_created;
+-- 兼容已有数据库
+SET @ddl_dispatch := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_user' AND COLUMN_NAME='on_duty'),
+    'SELECT 1', 'ALTER TABLE app_user ADD COLUMN on_duty TINYINT(1) NOT NULL DEFAULT 0');
+PREPARE stmt_dispatch FROM @ddl_dispatch;
+EXECUTE stmt_dispatch;
+DEALLOCATE PREPARE stmt_dispatch;
+
+-- 兼容已有数据库
+SET @ddl_dispatch := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='work_order' AND COLUMN_NAME='dispatch_state'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN dispatch_state VARCHAR(16) NULL');
+PREPARE stmt_dispatch FROM @ddl_dispatch;
+EXECUTE stmt_dispatch;
+DEALLOCATE PREPARE stmt_dispatch;
+
+-- 兼容已有数据库
+SET @ddl_dispatch := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='work_order' AND COLUMN_NAME='response_due_at'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN response_due_at DATETIME(6) NULL');
+PREPARE stmt_dispatch FROM @ddl_dispatch;
+EXECUTE stmt_dispatch;
+DEALLOCATE PREPARE stmt_dispatch;
+
+-- 兼容已有数据库
+SET @ddl_dispatch := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='work_order' AND COLUMN_NAME='offer_due_at'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN offer_due_at DATETIME(6) NULL');
+PREPARE stmt_dispatch FROM @ddl_dispatch;
+EXECUTE stmt_dispatch;
+DEALLOCATE PREPARE stmt_dispatch;
+
+-- 兼容已有数据库
+SET @ddl_dispatch := IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='work_order' AND COLUMN_NAME='responded_at'),
+    'SELECT 1', 'ALTER TABLE work_order ADD COLUMN responded_at DATETIME(6) NULL');
+PREPARE stmt_dispatch FROM @ddl_dispatch;
+EXECUTE stmt_dispatch;
+DEALLOCATE PREPARE stmt_dispatch;
+
+-- 旧版未接单的其他工单没有具体技能，等待管理员补录。
+UPDATE work_order SET dispatch_state='MANUAL'
+WHERE category='OTHER' AND skill_id IS NULL AND status='OPEN' AND dispatch_state IS NULL;

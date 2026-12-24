@@ -15,6 +15,9 @@ import com.example.entity.WorkerSkill;
 import com.example.mapper.AppUserMapper;
 import com.example.mapper.UserSessionMapper;
 import com.example.mapper.WorkerSkillMapper;
+import com.example.service.RepairSkills;
+import com.example.entity.WorkOrder.Category;
+import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
@@ -44,18 +47,21 @@ public class AuthService {
     private final AppUserMapper userMapper;
     private final UserSessionMapper sessionMapper;
     private final WorkerSkillMapper skillMapper;
+    private final RepairSkills catalog;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private final long sessionTtlHours;
 
     public AuthService(AppUserMapper userMapper, UserSessionMapper sessionMapper,
-                       WorkerSkillMapper skillMapper,
+                       WorkerSkillMapper skillMapper, RepairSkills catalog,
                        @Value("${auth.session.ttl-hours:24}") long sessionTtlHours) {
         this.userMapper = userMapper;
         this.sessionMapper = sessionMapper;
         this.skillMapper = skillMapper;
+        this.catalog = catalog;
         this.sessionTtlHours = sessionTtlHours > 0 ? sessionTtlHours : 24;
     }
 
+    @Transactional
     public AuthResponse register(RegisterRequest input) {
         if (input.role() == Role.ADMIN) {
             throw new ResponseStatusException(BAD_REQUEST, "管理员账号由系统预置，不能注册");
@@ -65,13 +71,13 @@ public class AuthService {
         if (input.role() != Role.WORKER && (hasSkills || hasNote)) {
             throw new ResponseStatusException(BAD_REQUEST, "只有维修员账号可以设置擅长类别");
         }
+        List<String> other = otherSkills(input.skills(), input.skillNote());
         AppUser user = new AppUser();
         user.username = input.username().strip();
         user.passwordHash = passwordEncoder.encode(input.password());
         user.role = input.role().name();
         user.displayName = (input.displayName() == null || input.displayName().isBlank())
             ? user.username : input.displayName().strip();
-        user.skillNote = (input.role() == Role.WORKER && hasNote) ? input.skillNote().strip() : null;
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
@@ -86,6 +92,7 @@ public class AuthService {
                 skillMapper.insert(skill);
             }
         }
+        if (!other.isEmpty()) catalog.replaceWorkerSkills(user.id, other);
         log.info("新账号注册成功: username={}, role={}", user.username, user.role);
         return openSession(user);
     }
@@ -158,7 +165,7 @@ public class AuthService {
         boolean isWorker = "WORKER".equals(u.role);
         List<String> skills = isWorker ? skillsOf(u.id) : List.of();
         return new AdminUserView(u.id, u.username, u.role, u.displayName,
-            Boolean.TRUE.equals(u.enabled), u.createdAt, skills, isWorker ? u.skillNote : null);
+            Boolean.TRUE.equals(u.enabled), u.createdAt, skills, isWorker ? skillNoteOf(u.id) : null);
     }
 
     // 某账号的擅长类别（按字典序）。
@@ -171,8 +178,8 @@ public class AuthService {
 
     // 某账号的擅长补充说明（可空）。
     public String skillNoteOf(long userId) {
-        AppUser u = userMapper.selectById(userId);
-        return u == null ? null : u.skillNote;
+        List<String> names = catalog.names(userId);
+        return names.isEmpty() ? null : String.join("、", names);
     }
 
     // 管理员：启用/禁用账号；不能禁用自己。
@@ -193,6 +200,7 @@ public class AuthService {
     }
 
     // 个人中心：修改显示名；维修员可同时更新擅长类别与补充说明（非维修员忽略技能字段）。
+    @Transactional
     public ProfileResponse updateProfile(Actor actor, UpdateProfileRequest input) {
         AppUser user = userMapper.selectById(actor.id());
         if (user == null) {
@@ -200,12 +208,11 @@ public class AuthService {
         }
         String displayName = input.displayName().strip();
         boolean isWorker = "WORKER".equals(user.role);
-        boolean hasNote = input.skillNote() != null && !input.skillNote().isBlank();
-        String skillNote = isWorker && hasNote ? input.skillNote().strip() : null;
+        List<String> other = isWorker ? otherSkills(input.skills(), input.skillNote()) : List.of();
         userMapper.update(null, new UpdateWrapper<AppUser>()
             .eq("id", user.id)
             .set("display_name", displayName)
-            .set("skill_note", skillNote));
+            .set("skill_note", null));
         if (isWorker) {
             skillMapper.delete(new QueryWrapper<WorkerSkill>().eq("user_id", user.id));
             if (input.skills() != null) {
@@ -217,9 +224,17 @@ public class AuthService {
                     skillMapper.insert(skill);
                 }
             }
+            catalog.replaceWorkerSkills(user.id, other);
         }
         return new ProfileResponse(user.id, user.username, user.role, displayName,
-            isWorker ? skillsOf(user.id) : List.of(), skillNote);
+            isWorker ? skillsOf(user.id) : List.of(), isWorker ? skillNoteOf(user.id) : null);
+    }
+
+    private List<String> otherSkills(List<Category> categories, String note) {
+        if (categories == null || !categories.contains(Category.OTHER)) return List.of();
+        List<String> labels = catalog.parse(note);
+        if (labels.isEmpty()) throw new ResponseStatusException(BAD_REQUEST, "勾选其他后至少添加一项维修技能");
+        return labels;
     }
 
     // 修改密码：校验原密码；成功后该账号全部会话失效，需重新登录。
@@ -250,7 +265,7 @@ public class AuthService {
         session.userId = user.id;
         sessionMapper.insert(session);
         return new AuthResponse(session.token, user.id, user.username, user.role,
-            user.displayName, skillsOf(user.id), user.skillNote);
+            user.displayName, skillsOf(user.id), "WORKER".equals(user.role) ? skillNoteOf(user.id) : null);
     }
 
     private LocalDateTime expireCutoff() {

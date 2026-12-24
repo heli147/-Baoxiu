@@ -47,6 +47,8 @@ class OrderServiceTest {
     @Mock AuthService identity;
     @Mock NotificationService notifications;
     @Mock AppUserMapper userMapper;
+    @Mock DispatchService dispatch;
+    @Mock RepairSkills skills;
 
     OrderService service;
 
@@ -57,7 +59,7 @@ class OrderServiceTest {
     @BeforeEach
     void setUp() {
         service = new OrderService(mapper, eventMapper, reviewMapper, commentMapper,
-            identity, notifications, userMapper);
+            identity, notifications, userMapper, dispatch, skills);
     }
 
     private WorkOrder order(long id, long studentId, WorkOrder.Status status, Long workerId) {
@@ -91,6 +93,7 @@ class OrderServiceTest {
     void claim_conflict_whenAlreadyTaken_returns409AndNoEvent() {
         when(mapper.selectById(10L)).thenReturn(order(10, 101, OPEN, null));
         when(mapper.update(isNull(), any())).thenReturn(0);
+        when(mapper.canHandle(202L, 10L)).thenReturn(true);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
             () -> service.claim(worker202, 10L));
