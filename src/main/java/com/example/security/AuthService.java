@@ -35,22 +35,35 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.*;
 
-// 账号体系：注册 / 登录（发令牌）/ 退出；请求头 Authorization: Bearer <token> 解析当前用户。
-// 密码使用 BCrypt 加盐哈希；令牌在 user_session 中保存，超过有效期后自动失效并在登录时清理。
+/**
+ * 账号体系服务：注册 / 登录（发令牌）/ 退出；请求头 Authorization: Bearer &lt;token&gt; 解析当前用户。
+ * <p>
+ * 密码使用 BCrypt 加盐哈希；令牌保存在 user_session 表中，超过有效期后自动失效，并在登录时清理过期会话。
+ * </p>
+ */
 @Service
 public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
+    /** 系统支持的三种角色：报修学生、维修员、管理员。 */
     public enum Role { STUDENT, WORKER, ADMIN }
+    /** 从请求中解析出的当前操作者：账号编号、角色与显示名。 */
     public record Actor(long id, Role role, String name) {}
 
+    /** 账号表访问入口。 */
     private final AppUserMapper userMapper;
+    /** 登录会话表访问入口（令牌即主键）。 */
     private final UserSessionMapper sessionMapper;
+    /** 维修员擅长类别表访问入口。 */
     private final WorkerSkillMapper skillMapper;
     private final RepairSkills catalog;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    /** 登录令牌有效期（小时），默认 24 小时，可通过 auth.session.ttl-hours 配置。 */
     private final long sessionTtlHours;
 
+    /**
+     * 构造并注入各个 Mapper；令牌有效期配置为非正数时回退为 24 小时。
+     */
     public AuthService(AppUserMapper userMapper, UserSessionMapper sessionMapper,
                        WorkerSkillMapper skillMapper, RepairSkills catalog,
                        @Value("${auth.session.ttl-hours:24}") long sessionTtlHours) {
@@ -68,6 +81,7 @@ public class AuthService {
         }
         boolean hasSkills = input.skills() != null && !input.skills().isEmpty();
         boolean hasNote = input.skillNote() != null && !input.skillNote().isBlank();
+        // 只有维修员角色才允许携带擅长类别 / 补充说明，其他角色传了直接拒绝。
         if (input.role() != Role.WORKER && (hasSkills || hasNote)) {
             throw new ResponseStatusException(BAD_REQUEST, "只有维修员账号可以设置擅长类别");
         }
@@ -81,9 +95,11 @@ public class AuthService {
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
+            // username 列有唯一索引，重复注册由数据库兜底判重。
             throw new ResponseStatusException(CONFLICT, "用户名已被注册");
         }
         if (input.skills() != null) {
+            // 去重后逐个写入 worker_skill 表，忽略客户端传入的重复项。
             List<String> distinct = input.skills().stream().map(Enum::name).distinct().toList();
             for (String category : distinct) {
                 WorkerSkill skill = new WorkerSkill();
@@ -97,6 +113,9 @@ public class AuthService {
         return openSession(user);
     }
 
+    /**
+     * 登录：校验用户名与密码，账号被管理员禁用时返回 403，成功后签发新的会话令牌。
+     */
     public AuthResponse login(LoginRequest input) {
         String username = input.username().strip();
         AppUser user = userMapper.selectOne(new QueryWrapper<AppUser>().eq("username", username));
@@ -110,6 +129,9 @@ public class AuthService {
         return openSession(user);
     }
 
+    /**
+     * 退出登录：删除请求头令牌对应的会话记录；令牌缺失或已失效时静默忽略。
+     */
     public void logout(String header) {
         String token = stripBearer(header);
         if (token != null && !token.isBlank()) {
@@ -117,7 +139,10 @@ public class AuthService {
         }
     }
 
-    // 解析请求头得到当前登录用户；无效、已退出或已过期 → 401。
+    /**
+     * 解析请求头得到当前登录用户：未携带令牌、令牌无效、会话已过期、账号不存在均返回 401；
+     * 账号被管理员禁用返回 403。
+     */
     public Actor resolve(String header) {
         String token = stripBearer(header);
         if (token == null || token.isBlank()) {
@@ -141,11 +166,12 @@ public class AuthService {
         return new Actor(user.id, Role.valueOf(user.role), user.displayName);
     }
 
+    /** 校验当前操作者是否为指定角色，不是则返回 403。 */
     public void require(Actor actor, Role role) {
         if (actor.role() != role) throw new ResponseStatusException(FORBIDDEN, "当前角色无此操作权限");
     }
 
-    // 全部维修员账号，按编号升序（用于评分榜）。
+    /** 查询全部维修员账号，按编号升序排列（用于评分榜）。 */
     public List<Actor> workers() {
         return userMapper.selectList(new QueryWrapper<AppUser>().eq("role", "WORKER")).stream()
             .map(u -> new Actor(u.id, Role.WORKER, u.displayName))
@@ -153,7 +179,7 @@ public class AuthService {
             .toList();
     }
 
-    // 管理员：账号列表（不含密码哈希）；维修员附带擅长类别。
+    /** 管理员查看账号列表（不含密码哈希）；维修员附带擅长类别。 */
     public List<AdminUserView> listUsers(Actor actor) {
         require(actor, Role.ADMIN);
         return userMapper.selectList(new QueryWrapper<AppUser>().orderByAsc("id")).stream()
@@ -161,6 +187,7 @@ public class AuthService {
             .toList();
     }
 
+    /** 把账号实体转换为管理员视图对象，维修员额外查询擅长类别。 */
     private AdminUserView toView(AppUser u) {
         boolean isWorker = "WORKER".equals(u.role);
         List<String> skills = isWorker ? skillsOf(u.id) : List.of();
@@ -168,7 +195,7 @@ public class AuthService {
             Boolean.TRUE.equals(u.enabled), u.createdAt, skills, isWorker ? skillNoteOf(u.id) : null);
     }
 
-    // 某账号的擅长类别（按字典序）。
+    /** 查询某账号的擅长类别，按字典序返回。 */
     public List<String> skillsOf(long userId) {
         return skillMapper.selectList(new QueryWrapper<WorkerSkill>().eq("user_id", userId)).stream()
             .map(s -> s.category)
@@ -176,13 +203,13 @@ public class AuthService {
             .toList();
     }
 
-    // 某账号的擅长补充说明（可空）。
+    /** 查询某账号的擅长补充说明；账号不存在时返回 null。 */
     public String skillNoteOf(long userId) {
         List<String> names = catalog.names(userId);
         return names.isEmpty() ? null : String.join("、", names);
     }
 
-    // 管理员：启用/禁用账号；不能禁用自己。
+    /** 管理员启用 / 禁用账号；不能禁用当前登录的管理员自己。 */
     public AdminUserView setEnabled(Actor actor, long userId, boolean enabled) {
         require(actor, Role.ADMIN);
         if (actor.id() == userId && !enabled) {
@@ -237,7 +264,9 @@ public class AuthService {
         return labels;
     }
 
-    // 修改密码：校验原密码；成功后该账号全部会话失效，需重新登录。
+    /**
+     * 修改密码：校验原密码且新旧密码不能相同；成功后该账号全部会话失效，需重新登录。
+     */
     public Map<String, Object> changePassword(Actor actor, PasswordRequest input) {
         AppUser user = userMapper.selectById(actor.id());
         if (user == null) {
@@ -257,6 +286,10 @@ public class AuthService {
         return Map.of("status", 200, "message", "密码已修改，请重新登录");
     }
 
+    /**
+     * 创建新会话：先清理已过期的会话，再用 UUID 生成令牌写入 user_session，
+     * 返回包含令牌、角色与擅长类别的登录响应。
+     */
     private AuthResponse openSession(AppUser user) {
         // 顺手清理已经过期的会话，避免 user_session 无限增长。
         sessionMapper.delete(new QueryWrapper<UserSession>().lt("created_at", expireCutoff()));
@@ -268,11 +301,15 @@ public class AuthService {
             user.displayName, skillsOf(user.id), "WORKER".equals(user.role) ? skillNoteOf(user.id) : null);
     }
 
+    /** 计算会话过期分界时间：当前时间往前推 sessionTtlHours 小时。 */
     private LocalDateTime expireCutoff() {
         return LocalDateTime.now().minusHours(sessionTtlHours);
     }
 
-    // 支持 BCrypt 哈希；同时兼容历史上未加盐的 SHA-256(用户名:密码) 哈希，验证通过后自动升级为 BCrypt。
+    /**
+     * 校验密码：支持 BCrypt 哈希，同时兼容历史上未加盐的 SHA-256(用户名:密码) 哈希；
+     * 旧哈希验证通过后会自动升级为 BCrypt 存储。
+     */
     private boolean passwordMatches(AppUser user, String rawPassword) {
         String stored = user.passwordHash;
         if (stored == null || stored.isBlank()) {
@@ -293,7 +330,7 @@ public class AuthService {
         return legacyOk;
     }
 
-    // 旧版哈希，仅用于兼容升级。
+    /** 旧版哈希算法（SHA-256(用户名:密码)），仅用于兼容旧密码升级。 */
     private static String legacyHash(String username, String password) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
@@ -304,6 +341,7 @@ public class AuthService {
         }
     }
 
+    /** 去掉请求头中的 "Bearer " 前缀并去除首尾空白；空请求头返回 null。 */
     private static String stripBearer(String header) {
         if (header == null) return null;
         String t = header.trim();

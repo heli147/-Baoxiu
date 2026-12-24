@@ -9,6 +9,10 @@
 </head>
 <body>
 
+<!-- 页面说明：DormCare 宿舍报修单页应用入口。
+     结构：登录/注册(#authView) → 应用主体(#appView，按角色切换各 page-* 区块)
+     → 通知抽屉 → 通用弹窗 / AI 助手弹窗 / 图片灯箱 / Toast。
+     交互逻辑见 app.js，AI 报修助手见 repair-assistant.js。 -->
 <!-- ===== SVG 图标库 ===== -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></symbol>
@@ -418,6 +422,7 @@
 </div>
 <div id="toast" class="toast-wrap"></div>
 
+<!-- 先加载主脚本（定义 window.api、路由与各页面渲染），再加载 AI 助手脚本 -->
 <script src="/app.js"></script>
 <script src="/repair-skills.js"></script>
 <script src="/repair-assistant.js"></script>

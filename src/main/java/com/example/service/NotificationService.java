@@ -11,15 +11,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-// 站内通知：业务事件统一调 send 生成；查询与已读只看当前登录身份。
+/**
+ * 站内通知服务：业务事件统一调用 send 生成通知；查询与已读操作都只针对当前登录身份。
+ */
 @Service
 public class NotificationService {
+    /** 通知表访问入口。 */
     private final NotificationMapper mapper;
 
+    /** 构造并注入通知 Mapper。 */
     public NotificationService(NotificationMapper mapper) {
         this.mapper = mapper;
     }
 
+    /**
+     * 生成一条站内通知：type 为通知类型（如 CLAIMED / STARTED / COMMENT），
+     * orderId 可为空（表示与具体工单无关），content 为展示给用户的正文。
+     */
     public void send(long userId, String type, Long orderId, String content) {
         Notification n = new Notification();
         n.userId = userId;
@@ -29,6 +37,7 @@ public class NotificationService {
         mapper.insert(n);
     }
 
+    /** 查询当前用户最近 50 条通知，按 id 倒序（最新在前）。 */
     public List<Notification> list(AuthService.Actor actor) {
         return mapper.selectList(new QueryWrapper<Notification>()
             .eq("user_id", actor.id())
@@ -36,13 +45,16 @@ public class NotificationService {
             .last("LIMIT 50"));
     }
 
+    /** 统计当前用户的未读通知数量，返回 {count: n}。 */
     public Map<String, Long> unreadCount(AuthService.Actor actor) {
         return Map.of("count", mapper.selectCount(new QueryWrapper<Notification>()
             .eq("user_id", actor.id())
             .eq("read_flag", 0)));
     }
 
-    // 条件里带 user_id：别人的通知一条也更新不到，rows=0 即无权或不存在。
+    /**
+     * 把指定通知标记为已读；条件里带 user_id，别人的通知一条也更新不到，rows=0 即无权或不存在。
+     */
     public Notification markRead(AuthService.Actor actor, long id) {
         int rows = mapper.update(null, new UpdateWrapper<Notification>()
             .eq("id", id)
@@ -54,6 +66,7 @@ public class NotificationService {
         return mapper.selectById(id);
     }
 
+    /** 把当前用户的全部未读通知标记为已读，返回实际更新的条数 {updated: n}。 */
     public Map<String, Integer> markAllRead(AuthService.Actor actor) {
         int rows = mapper.update(null, new UpdateWrapper<Notification>()
             .eq("user_id", actor.id())

@@ -23,7 +23,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-// 接口层：调用链入口 Controller → OrderService → OrderMapper → MySQL。
+/**
+ * 工单接口层：报修提交、抢单、开工、完工、评价、照片、留言等。
+ *
+ * <p>调用链：Controller → OrderService → OrderMapper → MySQL。
+ * 当前登录用户由 ActorArgumentResolver 解析为 {@code AuthService.Actor} 参数，
+ * 具体的权限校验与状态流转规则都放在 Service 层。</p>
+ */
 @RestController
 @RequestMapping("/api/orders")
 @SecurityRequirement(name = "token")
@@ -31,10 +37,13 @@ public class OrderController {
     private final OrderService service;
     private final ImageService images;
 
+    /** 通过构造器注入工单服务与图片服务，便于测试时替换实现 */
     public OrderController(OrderService service, ImageService images) {
         this.service = service;
         this.images = images;
     }
+
+    // ===== 学生报修 =====
 
     @Tag(name = "学生报修")
     @PostMapping
@@ -42,6 +51,7 @@ public class OrderController {
     @Operation(summary = "学生提交报修并生成工单")
     WorkOrder create(@Parameter(hidden = true) AuthService.Actor actor,
                      @Valid @RequestBody CreateOrderRequest input) {
+        // 校验与初始状态在 Service 中完成，成功时返回 201 和新建工单
         return service.create(actor, input);
     }
 
@@ -105,8 +115,11 @@ public class OrderController {
     @Operation(summary = "查看工单详情（报修学生或当前负责人）")
     WorkOrder detail(@Parameter(hidden = true) AuthService.Actor actor,
                      @PathVariable("id") long id) {
+        // 仅报修学生本人或当前负责维修员可查看
         return service.detail(actor, id);
     }
+
+    // ===== 评价 =====
 
     @Tag(name = "学生报修")
     @PostMapping("/{id}/review")
@@ -149,6 +162,7 @@ public class OrderController {
     @Operation(summary = "学生取消本人未被接单的工单")
     WorkOrder cancel(@Parameter(hidden = true) AuthService.Actor actor,
                      @PathVariable("id") long id) {
+        // 仅 PENDING（未被接单）的工单允许取消
         return service.cancel(actor, id);
     }
 
@@ -157,6 +171,7 @@ public class OrderController {
     @Operation(summary = "学生催单：提醒当前负责人尽快处理")
     WorkOrder remind(@Parameter(hidden = true) AuthService.Actor actor,
                      @PathVariable("id") long id) {
+        // 催单会给当前负责维修员发送站内通知
         return service.remind(actor, id);
     }
 
@@ -166,8 +181,11 @@ public class OrderController {
     WorkOrder reopen(@Parameter(hidden = true) AuthService.Actor actor,
                      @PathVariable("id") long id,
                      @Valid @RequestBody(required = false) ReopenRequest input) {
+        // 返修申请体可以为空，此时仅改变状态不带说明
         return service.reopen(actor, id, input == null ? null : input.note());
     }
+
+    // ===== 留言 =====
 
     @Tag(name = "工单通用")
     @PostMapping("/{id}/comments")
